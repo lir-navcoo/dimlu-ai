@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.dimlu.core.pointer.infra.PointerMapper">
+
+    <resultMap id="pointerMap" type="dev.dimlu.core.pointer.infra.PointerDo">
+        <id property="id" column="id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="tenantId" column="tenant_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="appId" column="app_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="releaseId" column="release_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="version" column="version"/>
+        <result property="activatedAt" column="activated_at"/>
+        <result property="activatedBy" column="activated_by" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <result property="deletedAt" column="deleted_at"/>
+    </resultMap>
+
+    <select id="selectByApp" resultMap="pointerMap">
+        SELECT id, tenant_id, app_id, release_id, version, activated_at, activated_by,
+               created_at, updated_at, deleted_at
+        FROM deployment_pointer WHERE app_id = #{appId} AND deleted_at IS NULL
+    </select>
+
+    <update id="casSwitch">
+        UPDATE deployment_pointer
+        SET release_id = #{releaseId}, version = version + 1, activated_at = now(),
+            activated_by = #{activatedBy}, updated_at = now()
+        WHERE app_id = #{appId} AND version = #{expectedVersion} AND deleted_at IS NULL
+    </update>
+</mapper>

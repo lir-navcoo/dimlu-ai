@@ -1,0 +1,53 @@
+package dev.dimlu.core.release.infra;
+
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.stereotype.Component;
+
+import com.fasterxml.jackson.databind.JsonNode;
+
+import dev.dimlu.core.common.api.BusinessException;
+import dev.dimlu.core.common.json.CanonicalJson;
+import dev.dimlu.core.common.json.StructuralValidator;
+import dev.dimlu.core.release.port.CompileGatePort;
+
+/**
+ * P1 结构门禁（§6.1 / AC-04）：只读导出的 draft-07 schema，无硬编码规则表，
+ * 不重写 @dimlu/compiler。校验失败 422 + issues，不落库。
+ */
+@Component
+public class StructuralCompileGate implements CompileGatePort {
+
+    private final StructuralValidator validator;
+
+    public StructuralCompileGate(StructuralValidator validator) {
+        this.validator = validator;
+    }
+
+    @Override
+    public CompileResult compile(JsonNode document) {
+        List<StructuralValidator.Issue> issues = validator.validate(document);
+        if (!issues.isEmpty()) throw BusinessException.validation(issues);
+
+        String canonical = CanonicalJson.canonical(document);
+        String schemaHash = CanonicalJson.sha256Hex(canonical);
+        String diagnosticsJson = "[]";
+        String diagnosticsDigest = CanonicalJson.sha256Hex(diagnosticsJson);
+
+        return new CompileResult(
+                StructuralValidator.IR_FORMAT,
+                canonical,
+                schemaHash,
+                StructuralValidator.COMPILER_VERSION,
+                diagnosticsDigest,
+                List.of(),
+                diagnosticsJson);
+    }
+
+    /** 供 revision 创建复用同一份结构校验（AC-06 gate_result）。 */
+    public void assertStructuralPass(JsonNode document) {
+        List<StructuralValidator.Issue> issues = validator.validate(document);
+        if (!issues.isEmpty()) throw BusinessException.validation(issues);
+    }
+}

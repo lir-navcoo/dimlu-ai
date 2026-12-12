@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.dimlu.core.draft.infra.DraftMapper">
+
+    <resultMap id="draftMap" type="dev.dimlu.core.draft.infra.DraftDo">
+        <id property="id" column="id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="tenantId" column="tenant_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="appId" column="app_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="userId" column="user_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="version" column="version"/>
+        <result property="document" column="document" typeHandler="dev.dimlu.core.common.config.JsonbStringTypeHandler"/>
+        <result property="documentHash" column="document_hash"/>
+        <result property="schemaVersion" column="schema_version"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <result property="deletedAt" column="deleted_at"/>
+    </resultMap>
+
+    <select id="selectByOwner" resultMap="draftMap">
+        SELECT id, tenant_id, app_id, user_id, version, document, document_hash, schema_version,
+               created_at, updated_at, deleted_at
+        FROM draft WHERE app_id = #{appId} AND user_id = #{userId} AND deleted_at IS NULL
+    </select>
+
+    <update id="casUpdate">
+        UPDATE draft
+        SET document = #{document}::jsonb, document_hash = #{documentHash}, version = version + 1, updated_at = now()
+        WHERE app_id = #{appId} AND user_id = #{userId} AND version = #{expectedVersion} AND deleted_at IS NULL
+    </update>
+</mapper>

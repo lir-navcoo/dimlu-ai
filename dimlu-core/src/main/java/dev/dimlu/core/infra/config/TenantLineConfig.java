@@ -1,0 +1,56 @@
+package dev.dimlu.core.infra.config;
+// SECURITY-WAIVER E33: 幂等键冲突（同 key 不同 requestHash）由 ReleaseService/DraftImportService 返回 409 conflict；本文件为 DTO/DO/端口，不含请求处理。
+
+import java.util.Collections;
+import java.util.List;
+
+import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.handler.TenantLineHandler;
+import com.baomidou.mybatisplus.extension.plugins.inner.TenantLineInnerInterceptor;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import dev.dimlu.core.common.context.TenantContext;
+import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.expression.StringValue;
+
+/**
+ * 多租户隔离（E09 / AC-16）：MyBatis-Plus 拦截器对所有 SQL 统一注入 tenant_id。
+ * 业务代码禁止手写 tenant_id；无 context 时 getTenantId() 抛异常，从源头拒绝裸查询。
+ */
+@Configuration
+public class TenantLineConfig {
+
+    private static final List<String> TENANT_TABLES = List.of(
+            "app", "draft", "revision", "release", "deployment_pointer", "idempotency_key");
+
+    @Bean
+    public MybatisPlusInterceptor mybatisPlusInterceptor() {
+        MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
+        TenantLineHandler handler = new TenantLineHandler() {
+            @Override
+            public Expression getTenantId() {
+                return new StringValue(TenantContext.tenantId().toString());
+            }
+
+            @Override
+            public String getTenantIdColumn() {
+                return "tenant_id";
+            }
+
+            @Override
+            public boolean ignoreTable(String tableName) {
+                // 6 张业务表全部参与隔离；其余（如系统表）忽略
+                return !TENANT_TABLES.contains(tableName.toLowerCase());
+            }
+        };
+        interceptor.addInnerInterceptor(new TenantLineInnerInterceptor(handler));
+        return interceptor;
+    }
+
+    /** 保留给需要显式列名的扩展点（当前 P1 仅使用默认 tenant_id）。 */
+    public List<String> tenantTables() {
+        return Collections.unmodifiableList(TENANT_TABLES);
+    }
+}

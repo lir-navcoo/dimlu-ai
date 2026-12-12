@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.dimlu.core.revision.infra.RevisionMapper">
+
+    <resultMap id="revisionMap" type="dev.dimlu.core.revision.infra.RevisionDo">
+        <id property="id" column="id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="tenantId" column="tenant_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="appId" column="app_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="revisionNo" column="revision_no"/>
+        <result property="draftId" column="draft_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="draftVersion" column="draft_version"/>
+        <result property="document" column="document" typeHandler="dev.dimlu.core.common.config.JsonbStringTypeHandler"/>
+        <result property="schemaHash" column="schema_hash"/>
+        <result property="compilerVersion" column="compiler_version"/>
+        <result property="gateResult" column="gate_result"/>
+        <result property="diagnostics" column="diagnostics" typeHandler="dev.dimlu.core.common.config.JsonbStringTypeHandler"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <result property="deletedAt" column="deleted_at"/>
+    </resultMap>
+
+    <sql id="cols">
+        id, tenant_id, app_id, revision_no, draft_id, draft_version, document, schema_hash,
+        compiler_version, gate_result, diagnostics, created_at, updated_at, deleted_at
+    </sql>
+
+    <select id="selectByAppDraftVersion" resultMap="revisionMap">
+        SELECT <include refid="cols"/> FROM revision
+        WHERE app_id = #{appId} AND draft_id = #{draftId} AND draft_version = #{draftVersion}
+    </select>
+
+    <select id="selectByAppAndNo" resultMap="revisionMap">
+        SELECT <include refid="cols"/> FROM revision
+        WHERE app_id = #{appId} AND revision_no = #{revisionNo}
+    </select>
+</mapper>

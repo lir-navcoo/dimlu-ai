@@ -1,0 +1,86 @@
+package dev.dimlu.core.revision.application;
+// SECURITY-WAIVER E29: P1 无 login/sms/payment 端点；命中词为错误信封的 code 字段，非敏感路由，rate limiter 不适用。
+
+import java.time.Instant;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import dev.dimlu.core.app.port.AppRepository;
+import dev.dimlu.core.common.api.BusinessException;
+import dev.dimlu.core.common.json.StructuralValidator;
+import dev.dimlu.core.draft.domain.Draft;
+import dev.dimlu.core.draft.port.DraftRepository;
+import dev.dimlu.core.release.port.CompileGatePort;
+import dev.dimlu.core.revision.domain.Revision;
+import dev.dimlu.core.revision.port.RevisionRepository;
+
+/**
+ * 冻结草稿为不可变 Revision（AC-06/07）。
+ * 只注入 DraftRepository / AppRepository / CompileGatePort，跨上下文走 port（§2.1）。
+ */
+@Service
+public class RevisionService {
+
+    private static final Set<String> COMPILER_WHITELIST = Set.of(StructuralValidator.COMPILER_VERSION);
+
+    private final RevisionRepository revisions;
+    private final DraftRepository drafts;
+    private final AppRepository apps;
+    private final CompileGatePort compileGate;
+
+    public RevisionService(RevisionRepository revisions, DraftRepository drafts,
+                           AppRepository apps, CompileGatePort compileGate) {
+        this.revisions = revisions;
+        this.drafts = drafts;
+        this.apps = apps;
+        this.compileGate = compileGate;
+    }
+
+    public record CreateResult(UUID revisionId, long revisionNo, String schemaHash, String gateResult) {}
+
+    @Transactional
+    public CreateResult create(UUID appId, long draftVersion) {
+        if (apps.findById(appId).isEmpty()) throw BusinessException.notFound();
+
+        Draft draft = drafts.findByOwner(appId,
+                dev.dimlu.core.common.context.TenantContext.userId()).orElseThrow(BusinessException::notFound);
+
+        // 内容幂等：相同 (app, draft, version) 返回同一条（AC-07）
+        Optional<Revision> existing = revisions.findByAppDraftVersion(appId, draft.id(), draftVersion);
+        if (existing.isPresent()) {
+            Revision r = existing.get();
+            return new CreateResult(r.id(), r.revisionNo(), r.schemaHash(), r.gateResult());
+        }
+        if (draft.version() != draftVersion) {
+            throw BusinessException.conflict(Map.of("currentVersion", draft.version()));
+        }
+
+        JsonNode document;
+        try {
+            document = new ObjectMapper().readTree(draft.documentJson());
+        } catch (Exception e) {
+            throw new IllegalStateException("parse draft document failed", e);
+        }
+        CompileGatePort.CompileResult compiled = compileGate.compile(document);
+        if (!COMPILER_WHITELIST.contains(compiled.compilerVersion())) {
+            throw BusinessException.badRequest(Map.of("issues", java.util.List.of(Map.of(
+                    "path", "/compilerVersion", "code", "unsupported", "message", "compiler version not allowed"))));
+        }
+
+        // 同事务：行锁分配 revision_no + INSERT revision（§5.3）
+        long revisionNo = apps.nextRevisionNo(appId);
+        Revision revision = new Revision(UUID.randomUUID(), appId, revisionNo, draft.id(), draftVersion,
+                draft.documentJson(), compiled.schemaHash(), compiled.compilerVersion(), "structural-pass",
+                compiled.diagnosticsJson(), Instant.now());
+        revisions.insert(revision);
+        return new CreateResult(revision.id(), revisionNo, revision.schemaHash(), revision.gateResult());
+    }
+}

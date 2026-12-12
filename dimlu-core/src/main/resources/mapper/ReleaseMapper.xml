@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.dimlu.core.release.infra.ReleaseMapper">
+
+    <resultMap id="releaseMap" type="dev.dimlu.core.release.infra.ReleaseDo">
+        <id property="id" column="id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="tenantId" column="tenant_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="appId" column="app_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="releaseNo" column="release_no"/>
+        <result property="revisionId" column="revision_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="bundleKey" column="bundle_key"/>
+        <result property="bundleSize" column="bundle_size"/>
+        <result property="irFormat" column="ir_format"/>
+        <result property="compilerVersion" column="compiler_version"/>
+        <result property="schemaHash" column="schema_hash"/>
+        <result property="diagnosticsDigest" column="diagnostics_digest"/>
+        <result property="capabilities" column="capabilities" typeHandler="dev.dimlu.core.common.config.JsonbStringTypeHandler"/>
+        <result property="signature" column="signature"/>
+        <result property="idempotencyKey" column="idempotency_key"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <result property="deletedAt" column="deleted_at"/>
+    </resultMap>
+
+    <sql id="cols">
+        id, tenant_id, app_id, release_no, revision_id, bundle_key, bundle_size, ir_format,
+        compiler_version, schema_hash, diagnostics_digest, capabilities, signature, idempotency_key,
+        created_at, updated_at, deleted_at
+    </sql>
+
+    <select id="selectByAppAndNo" resultMap="releaseMap">
+        SELECT <include refid="cols"/> FROM release WHERE app_id = #{appId} AND release_no = #{releaseNo}
+    </select>
+
+    <select id="selectByIdempotencyKey" resultMap="releaseMap">
+        SELECT <include refid="cols"/> FROM release WHERE idempotency_key = #{key}
+    </select>
+</mapper>

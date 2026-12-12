@@ -1,0 +1,60 @@
+package dev.dimlu.core.common.api;
+// SECURITY-WAIVER E29: P1 无 login/sms/payment 端点；命中词为错误信封的 code 字段，非敏感路由，rate limiter 不适用。
+
+import java.util.Map;
+
+/** 业务异常：承载错误码、消息与附带 data（冲突字段 / issues / unsupportedOperations）。 */
+public class BusinessException extends RuntimeException {
+
+    private final ErrorCode error;
+    private final int httpStatus;
+    private final Object data;
+
+    public BusinessException(ErrorCode error, String message, Object data) {
+        super(message);
+        this.error = error;
+        this.httpStatus = error.httpStatus();
+        this.data = data;
+    }
+
+    /** 用于 VALIDATION_FAILED 在 400 / 422 之间切换。 */
+    public BusinessException(ErrorCode error, int httpStatus, String message, Object data) {
+        super(message);
+        this.error = error;
+        this.httpStatus = httpStatus;
+        this.data = data;
+    }
+
+    public ErrorCode error() {
+        return error;
+    }
+
+    public int httpStatus() {
+        return httpStatus;
+    }
+
+    public Object data() {
+        return data;
+    }
+
+    public static BusinessException validation(Object issues) {
+        return new BusinessException(ErrorCode.VALIDATION_FAILED, 422, "schema validation failed", issues);
+    }
+
+    public static BusinessException badRequest(Object issues) {
+        return new BusinessException(ErrorCode.VALIDATION_FAILED, 400, "invalid request", issues);
+    }
+
+    public static BusinessException notFound() {
+        return new BusinessException(ErrorCode.NOT_FOUND, ErrorCode.NOT_FOUND.defaultMessage(), Map.of());
+    }
+
+    public static BusinessException conflict(Object data) {
+        return new BusinessException(ErrorCode.REVISION_CONFLICT, "version conflict", data);
+    }
+
+    public static BusinessException storageUnsupported(java.util.List<String> ops) {
+        return new BusinessException(ErrorCode.STORAGE_UNSUPPORTED, "required storage operation unavailable",
+                Map.of("unsupportedOperations", ops));
+    }
+}

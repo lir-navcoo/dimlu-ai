@@ -1,0 +1,135 @@
+-- Dimlu P1 手动初始化脚本（幂等、固定建表顺序）
+-- 依据 P1-SPEC.md §3；主理人拍板 P1 不引入迁移工具。
+-- 重复执行安全：CREATE TABLE / INDEX 全部 IF NOT EXISTS。
+-- 建表顺序（外键依赖）：app -> draft -> revision -> release -> deployment_pointer -> idempotency_key
+-- 日后转迁移工具时，本文件原样成为第一条 V1__init.sql。
+-- 归属约定：每表第一列归属 tenant_id；所有复合唯一索引以 tenant_id 打头（E09/E17）。
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto;  -- gen_random_uuid()
+
+-- 1) app 应用元数据
+CREATE TABLE IF NOT EXISTS app (
+    id            uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id     uuid        NOT NULL,
+    app_key       text        NOT NULL,
+    title         text        NOT NULL,
+    status        text        NOT NULL DEFAULT 'active',
+    revision_seq  bigint      NOT NULL DEFAULT 0,
+    release_seq   bigint      NOT NULL DEFAULT 0,
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    updated_at    timestamptz NOT NULL DEFAULT now(),
+    deleted_at    timestamptz NULL,
+    CONSTRAINT ck_app_status CHECK (status IN ('active', 'archived')),
+    CONSTRAINT ck_app_key    CHECK (app_key ~ '^[a-zA-Z][a-zA-Z0-9_.-]*$')
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_app_tenant_key     ON app (tenant_id, app_key) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_app_tenant_id      ON app (tenant_id, id);
+CREATE INDEX        IF NOT EXISTS idx_app_tenant        ON app (tenant_id, created_at DESC);
+
+-- 2) draft 工作副本（一人一 app 一份；不是状态机状态）
+CREATE TABLE IF NOT EXISTS draft (
+    id             uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id      uuid        NOT NULL,
+    app_id         uuid        NOT NULL,
+    user_id        uuid        NOT NULL,
+    version        bigint      NOT NULL DEFAULT 1,
+    document       jsonb       NOT NULL,
+    document_hash  char(64)    NOT NULL,
+    schema_version text        NOT NULL,
+    created_at     timestamptz NOT NULL DEFAULT now(),
+    updated_at     timestamptz NOT NULL DEFAULT now(),
+    deleted_at     timestamptz NULL,
+    CONSTRAINT ck_draft_version CHECK (version > 0),
+    CONSTRAINT fk_draft_app FOREIGN KEY (tenant_id, app_id) REFERENCES app (tenant_id, id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_draft_owner      ON draft (tenant_id, app_id, user_id) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_draft_tenant_id  ON draft (tenant_id, id);
+CREATE INDEX        IF NOT EXISTS idx_draft_app       ON draft (tenant_id, app_id);
+
+-- 3) revision 不可变快照（一旦写入禁止 UPDATE）
+CREATE TABLE IF NOT EXISTS revision (
+    id               uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id        uuid        NOT NULL,
+    app_id           uuid        NOT NULL,
+    revision_no      bigint      NOT NULL,
+    draft_id         uuid        NOT NULL,
+    draft_version    bigint      NOT NULL,
+    document         jsonb       NOT NULL,
+    schema_hash      char(64)    NOT NULL,
+    compiler_version text        NOT NULL,
+    gate_result      text        NOT NULL,
+    diagnostics      jsonb       NOT NULL DEFAULT '[]'::jsonb,
+    created_at       timestamptz NOT NULL DEFAULT now(),
+    updated_at       timestamptz NOT NULL DEFAULT now(),
+    deleted_at       timestamptz NULL,
+    CONSTRAINT uq_revision_no     UNIQUE (tenant_id, app_id, revision_no),
+    CONSTRAINT uq_revision_draft  UNIQUE (tenant_id, app_id, draft_id, draft_version),
+    CONSTRAINT uq_revision_tenant_id UNIQUE (tenant_id, id),
+    CONSTRAINT fk_revision_app FOREIGN KEY (tenant_id, app_id) REFERENCES app (tenant_id, id),
+    CONSTRAINT fk_revision_draft FOREIGN KEY (tenant_id, draft_id) REFERENCES draft (tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS idx_revision_app ON revision (tenant_id, app_id, revision_no DESC);
+
+-- 4) release 不可变发布产物（无 status 字段：激活是 Pointer 的职责）
+CREATE TABLE IF NOT EXISTS release (
+    id                 uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id          uuid        NOT NULL,
+    app_id             uuid        NOT NULL,
+    release_no         bigint      NOT NULL,
+    revision_id        uuid        NOT NULL,
+    bundle_key         char(64)    NOT NULL,
+    bundle_size        bigint      NOT NULL,
+    ir_format          text        NOT NULL,
+    compiler_version   text        NOT NULL,
+    schema_hash        char(64)    NOT NULL,
+    diagnostics_digest char(64)    NOT NULL,
+    capabilities       jsonb       NOT NULL DEFAULT '[]'::jsonb,
+    signature          text        NOT NULL,
+    idempotency_key    text        NULL,
+    created_at         timestamptz NOT NULL DEFAULT now(),
+    updated_at         timestamptz NOT NULL DEFAULT now(),
+    deleted_at         timestamptz NULL,
+    CONSTRAINT uq_release_no UNIQUE (tenant_id, app_id, release_no),
+    CONSTRAINT uq_release_tenant_id UNIQUE (tenant_id, id),
+    CONSTRAINT fk_release_app FOREIGN KEY (tenant_id, app_id) REFERENCES app (tenant_id, id),
+    CONSTRAINT fk_release_revision FOREIGN KEY (tenant_id, revision_id) REFERENCES revision (tenant_id, id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_release_idem ON release (tenant_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE INDEX        IF NOT EXISTS idx_release_app ON release (tenant_id, app_id, release_no DESC);
+
+-- 5) deployment_pointer 部署指针（唯一可变状态）
+CREATE TABLE IF NOT EXISTS deployment_pointer (
+    id           uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id    uuid        NOT NULL,
+    app_id       uuid        NOT NULL,
+    release_id   uuid        NOT NULL,
+    version      bigint      NOT NULL DEFAULT 1,
+    activated_at timestamptz NOT NULL DEFAULT now(),
+    activated_by uuid        NOT NULL,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    updated_at   timestamptz NOT NULL DEFAULT now(),
+    deleted_at   timestamptz NULL,
+    CONSTRAINT ck_pointer_version CHECK (version > 0),
+    CONSTRAINT uq_pointer_tenant_id UNIQUE (tenant_id, id),
+    CONSTRAINT fk_pointer_app FOREIGN KEY (tenant_id, app_id) REFERENCES app (tenant_id, id),
+    CONSTRAINT fk_pointer_release FOREIGN KEY (tenant_id, release_id) REFERENCES release (tenant_id, id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_pointer_app ON deployment_pointer (tenant_id, app_id) WHERE deleted_at IS NULL;
+CREATE INDEX        IF NOT EXISTS idx_pointer_app ON deployment_pointer (tenant_id, app_id);
+
+-- 6) idempotency_key 幂等支撑表
+CREATE TABLE IF NOT EXISTS idempotency_key (
+    id           uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id    uuid        NOT NULL,
+    scope        text        NOT NULL,
+    key          text        NOT NULL,
+    request_hash char(64)    NOT NULL,
+    response_ref uuid        NULL,
+    status       text        NOT NULL DEFAULT 'in_progress',
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    updated_at   timestamptz NOT NULL DEFAULT now(),
+    expires_at   timestamptz NOT NULL DEFAULT (now() + interval '24 hours'),
+    CONSTRAINT uq_idem       UNIQUE (tenant_id, scope, key),
+    CONSTRAINT ck_idem_status CHECK (status IN ('in_progress', 'completed', 'failed'))
+);
+CREATE INDEX IF NOT EXISTS idx_idem_expiry ON idempotency_key (expires_at);

@@ -1,0 +1,24 @@
+# 测试上下文：跳过真实 RustFS 探测；DS/Redis 指向不可达地址（不发起请求就不会连）。
+spring:
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:1/dimlu
+    username: dimlu
+    password: dimlu
+  data:
+    redis:
+      url: redis://127.0.0.1:1
+
+dimlu:
+  tenant-id: 11111111-1111-1111-1111-111111111111
+  user-id: 22222222-2222-2222-2222-222222222222
+  signing-secret: test-signing-secret-abcdefghijklmnop
+  compile:
+    mode: structural
+  storage:
+    endpoint: http://127.0.0.1:1
+    access-key: test-access
+    secret-key: test-secret
+    bucket: dimlu-test
+    region: us-east-1
+    path-style: true
+    probe-on-startup: false

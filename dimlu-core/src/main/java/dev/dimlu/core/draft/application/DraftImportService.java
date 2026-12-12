@@ -1,0 +1,98 @@
+package dev.dimlu.core.draft.application;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import dev.dimlu.core.app.application.AppService;
+import dev.dimlu.core.common.api.BusinessException;
+import dev.dimlu.core.common.context.TenantContext;
+import dev.dimlu.core.common.json.CanonicalJson;
+import dev.dimlu.core.common.json.StructuralValidator;
+import dev.dimlu.core.draft.domain.Draft;
+import dev.dimlu.core.draft.port.DraftRepository;
+import dev.dimlu.core.release.domain.IdempotencyRecord;
+import dev.dimlu.core.release.port.IdempotencyRepository;
+
+/** localStorage 一次性导入（§8.1 / AC-20/21）：绝不自动覆盖。 */
+@Service
+public class DraftImportService {
+
+    public static final String SCOPE = "draft.import";
+    private static final String MAPPER = ObjectMapper.class.getName();
+
+    private final DraftRepository drafts;
+    private final IdempotencyRepository idem;
+    private final AppService appService;
+    private final StructuralValidator validator;
+
+    public DraftImportService(DraftRepository drafts, IdempotencyRepository idem, AppService appService,
+                              StructuralValidator validator) {
+        this.drafts = drafts;
+        this.idem = idem;
+        this.appService = appService;
+        this.validator = validator;
+    }
+
+    public record ImportResult(long version, String documentHash, String resolution) {}
+
+    @Transactional
+    public ImportResult importDraft(UUID appId, String idempotencyKey, JsonNode schema, String localHash) {
+        appService.get(appId);
+
+        // tombstone（幂等记录存在）-> 200 noop
+        Optional<IdempotencyRecord> tombstone = idem.find(SCOPE, idempotencyKey);
+        if (tombstone.isPresent()) {
+            Draft d = drafts.findByOwner(appId, TenantContext.userId()).orElse(null);
+            return new ImportResult(d == null ? 1 : d.version(),
+                    d == null ? localHash : d.documentHash(), "noop");
+        }
+
+        List<StructuralValidator.Issue> issues = validator.validate(schema);
+        if (!issues.isEmpty()) throw BusinessException.validation(issues);
+
+        Optional<Draft> existing = drafts.findByOwner(appId, TenantContext.userId());
+        if (existing.isPresent() && !existing.get().documentHash().equalsIgnoreCase(localHash)) {
+            // 冲突：附双方 hash / 版本，服务端逐字节不变
+            throw BusinessException.conflict(Map.of(
+                    "serverVersion", existing.get().version(),
+                    "serverHash", existing.get().documentHash(),
+                    "localHash", localHash));
+        }
+
+        long version;
+        String documentHash;
+        if (existing.isEmpty()) {
+            String json = writeJson(schema);
+            documentHash = CanonicalJson.sha256(schema);
+            Draft created = new Draft(UUID.randomUUID(), appId, TenantContext.userId(), 1L,
+                    json, documentHash, StructuralValidator.SCHEMA_VERSION, Instant.now());
+            drafts.insert(created);
+            version = 1L;
+        } else {
+            version = existing.get().version();
+            documentHash = existing.get().documentHash();
+        }
+
+        IdempotencyRecord record = new IdempotencyRecord(UUID.randomUUID(), SCOPE, idempotencyKey,
+                CanonicalJson.sha256(schema), UUID.randomUUID(), "completed", Instant.now().plusSeconds(86400));
+        idem.tryInsert(record);
+        return new ImportResult(version, documentHash, existing.isEmpty() ? "created" : "noop");
+    }
+
+    private static String writeJson(JsonNode schema) {
+        try {
+            return new ObjectMapper().writeValueAsString(schema);
+        } catch (Exception e) {
+            throw new IllegalStateException("serialize schema failed", e);
+        }
+    }
+}

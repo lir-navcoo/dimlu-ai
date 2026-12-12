@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "0.1.0",
+  "id": "demoApp",
+  "title": "演示应用（第二版）",
+  "entryPageId": "pageTwo",
+  "dependencies": {
+    "components": {},
+    "actions": {}
+  },
+  "pages": [
+    {
+      "id": "pageTwo",
+      "title": "第二页",
+      "state": [],
+      "children": [
+        {
+          "id": "nodeOne",
+          "component": "text",
+          "props": {
+            "text": {
+              "kind": "literal",
+              "value": "hello"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

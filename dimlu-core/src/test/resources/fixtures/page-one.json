@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "0.1.0",
+  "id": "demoApp",
+  "title": "演示应用",
+  "entryPageId": "pageOne",
+  "dependencies": {
+    "components": {},
+    "actions": {}
+  },
+  "pages": [
+    {
+      "id": "pageOne",
+      "title": "第一页",
+      "state": [],
+      "children": []
+    }
+  ]
+}

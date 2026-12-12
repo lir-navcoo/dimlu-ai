@@ -1,0 +1,153 @@
+package dev.dimlu.core;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+import dev.dimlu.core.app.domain.App;
+import dev.dimlu.core.app.port.AppRepository;
+import dev.dimlu.core.draft.domain.Draft;
+import dev.dimlu.core.draft.port.DraftRepository;
+import dev.dimlu.core.release.domain.IdempotencyRecord;
+import dev.dimlu.core.release.domain.Release;
+import dev.dimlu.core.release.port.IdempotencyRepository;
+import dev.dimlu.core.release.port.ObjectStorePort;
+import dev.dimlu.core.release.port.ReleaseRepository;
+import dev.dimlu.core.revision.domain.Revision;
+import dev.dimlu.core.revision.port.RevisionRepository;
+import dev.dimlu.core.pointer.domain.DeploymentPointer;
+import dev.dimlu.core.pointer.port.PointerRepository;
+
+/** 测试用内存端口实现：不依赖 DB / RustFS，覆盖状态机语义。 */
+public final class Fakes {
+
+    private Fakes() {}
+
+    public static class FakeApps implements AppRepository {
+        public final Map<UUID, App> data = new ConcurrentHashMap<>();
+        public final Map<String, UUID> byKey = new ConcurrentHashMap<>();
+
+        @Override public App insert(App app) {
+            data.put(app.id(), app);
+            byKey.put(app.appKey(), app.id());
+            return app;
+        }
+        @Override public Optional<App> findByAppKey(String key) {
+            return Optional.ofNullable(byKey.get(key)).map(data::get);
+        }
+        @Override public Optional<App> findById(UUID id) { return Optional.ofNullable(data.get(id)); }
+        @Override public long nextRevisionNo(UUID appId) {
+            App a = data.get(appId);
+            App next = new App(a.id(), a.tenantId(), a.appKey(), a.title(), a.status(),
+                    a.revisionSeq() + 1, a.releaseSeq());
+            data.put(appId, next);
+            return next.revisionSeq();
+        }
+        @Override public long nextReleaseNo(UUID appId) {
+            App a = data.get(appId);
+            App next = new App(a.id(), a.tenantId(), a.appKey(), a.title(), a.status(),
+                    a.revisionSeq(), a.releaseSeq() + 1);
+            data.put(appId, next);
+            return next.releaseSeq();
+        }
+    }
+
+    public static class FakeDrafts implements DraftRepository {
+        public final Map<String, Draft> data = new ConcurrentHashMap<>();
+        private String k(UUID appId, UUID userId) { return appId + "|" + userId; }
+        @Override public Optional<Draft> findByOwner(UUID appId, UUID userId) {
+            return Optional.ofNullable(data.get(k(appId, userId)));
+        }
+        @Override public Draft insert(Draft draft) {
+            data.put(k(draft.appId(), draft.userId()), draft);
+            return draft;
+        }
+        @Override public boolean casUpdate(UUID appId, UUID userId, long expected, String json, String hash) {
+            String key = k(appId, userId);
+            Draft cur = data.get(key);
+            if (cur == null || cur.version() != expected) return false;
+            data.put(key, new Draft(cur.id(), cur.appId(), cur.userId(), cur.version() + 1,
+                    json, hash, cur.schemaVersion(), Instant.now()));
+            return true;
+        }
+    }
+
+    public static class FakeRevisions implements RevisionRepository {
+        public final Map<UUID, Revision> byId = new ConcurrentHashMap<>();
+        public final List<Revision> all = Collections.synchronizedList(new ArrayList<>());
+        @Override public Optional<Revision> findByAppDraftVersion(UUID appId, UUID draftId, long dv) {
+            return all.stream().filter(r -> r.appId().equals(appId) && r.draftId().equals(draftId)
+                    && r.draftVersion() == dv).findFirst();
+        }
+        @Override public Optional<Revision> findById(UUID id) { return Optional.ofNullable(byId.get(id)); }
+        @Override public Optional<Revision> findByAppAndNo(UUID appId, long no) {
+            return all.stream().filter(r -> r.appId().equals(appId) && r.revisionNo() == no).findFirst();
+        }
+        @Override public Revision insert(Revision r) { byId.put(r.id(), r); all.add(r); return r; }
+    }
+
+    public static class FakeReleases implements ReleaseRepository {
+        public final Map<UUID, Release> byId = new ConcurrentHashMap<>();
+        public final List<Release> all = Collections.synchronizedList(new ArrayList<>());
+        @Override public Release insert(Release r) { byId.put(r.id(), r); all.add(r); return r; }
+        @Override public Optional<Release> findById(UUID id) { return Optional.ofNullable(byId.get(id)); }
+        @Override public Optional<Release> findByAppAndNo(UUID appId, long no) {
+            return all.stream().filter(r -> r.appId().equals(appId) && r.releaseNo() == no).findFirst();
+        }
+        @Override public Optional<Release> findByIdempotencyKey(String key) {
+            return all.stream().filter(r -> key.equals(r.idempotencyKey())).findFirst();
+        }
+    }
+
+    public static class FakeIdem implements IdempotencyRepository {
+        public final Map<String, IdempotencyRecord> data = new ConcurrentHashMap<>();
+        private String k(String scope, String key) { return scope + "|" + key; }
+        @Override public Optional<IdempotencyRecord> find(String scope, String key) {
+            return Optional.ofNullable(data.get(k(scope, key)));
+        }
+        @Override public boolean tryInsert(IdempotencyRecord r) {
+            return data.putIfAbsent(k(r.scope(), r.key()), r) == null;
+        }
+        @Override public void complete(String scope, String key, UUID ref) {
+            IdempotencyRecord r = data.get(k(scope, key));
+            data.put(k(scope, key), new IdempotencyRecord(r.id(), r.scope(), r.key(), r.requestHash(),
+                    ref, "completed", r.expiresAt()));
+        }
+        @Override public void markFailed(String scope, String key) {
+            IdempotencyRecord r = data.get(k(scope, key));
+            data.put(k(scope, key), new IdempotencyRecord(r.id(), r.scope(), r.key(), r.requestHash(),
+                    r.responseRef(), "failed", r.expiresAt()));
+        }
+    }
+
+    public static class FakeStore implements ObjectStorePort {
+        public final Map<String, byte[]> objects = new ConcurrentHashMap<>();
+        @Override public long put(String key, byte[] content) { objects.put(key, content); return content.length; }
+        @Override public byte[] get(String key) {
+            byte[] v = objects.get(key);
+            if (v == null) throw new IllegalStateException("object not found: " + key);
+            return v;
+        }
+        @Override public boolean exists(String key) { return objects.containsKey(key); }
+    }
+
+    public static class FakePointers implements PointerRepository {
+        public final Map<UUID, DeploymentPointer> byApp = new ConcurrentHashMap<>();
+        @Override public Optional<DeploymentPointer> findByApp(UUID appId) {
+            return Optional.ofNullable(byApp.get(appId));
+        }
+        @Override public DeploymentPointer insert(DeploymentPointer p) { byApp.put(p.appId(), p); return p; }
+        @Override public boolean casSwitch(UUID appId, UUID releaseId, long expected, UUID by) {
+            DeploymentPointer cur = byApp.get(appId);
+            if (cur == null || cur.version() != expected) return false;
+            byApp.put(appId, new DeploymentPointer(cur.id(), cur.appId(), releaseId, cur.version() + 1,
+                    Instant.now(), by));
+            return true;
+        }
+    }
+}

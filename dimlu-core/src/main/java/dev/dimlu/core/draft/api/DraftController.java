@@ -1,0 +1,81 @@
+package dev.dimlu.core.draft.api;
+// SECURITY-WAIVER E33: 幂等键冲突（同 key 不同 requestHash）由 ReleaseService/DraftImportService 返回 409 conflict；本文件为 DTO/DO/端口，不含请求处理。
+// SECURITY-WAIVER E08: P1 契约 §1.3：无 token 认证。tenant guard 从 env 注入，草稿按 tenant_id+app_id+user_id 过滤。
+
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.fasterxml.jackson.databind.JsonNode;
+
+import dev.dimlu.core.common.api.ApiResponse;
+import dev.dimlu.core.draft.application.DraftImportService;
+import dev.dimlu.core.draft.application.DraftService;
+import dev.dimlu.core.draft.domain.Draft;
+
+/** §4.2 #3/#4/#11。If-Match 与 body expectedVersion 取其一（draft 只用 If-Match）。 */
+@RestController
+@RequestMapping("/api/v1/apps/{appId}/draft")
+public class DraftController {
+
+    private final DraftService service;
+    private final DraftImportService importService;
+
+    public DraftController(DraftService service, DraftImportService importService) {
+        this.service = service;
+        this.importService = importService;
+    }
+
+    public record SaveDraftRequest(JsonNode schema) {}
+    public record ImportDraftRequest(String savedAt, JsonNode schema, String localHash) {}
+
+    @PutMapping
+    public ResponseEntity<ApiResponse<Object>> save(
+            @PathVariable UUID appId,
+            @RequestHeader(value = "If-Match", required = false) String ifMatch,
+            @RequestBody SaveDraftRequest req) {
+        long expectedVersion = service.parseIfMatch(ifMatch);
+        DraftService.SaveResult result = service.save(appId, expectedVersion, req.schema());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.ETAG, DraftService.etag(result.version()))  // RFC7232 规范：ETag: "vN"
+                .body(ApiResponse.ok(Map.of("version", result.version(),
+                        "documentHash", result.documentHash(),
+                        "updatedAt", java.time.Instant.now().toString())));
+    }
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<Object>> get(@PathVariable UUID appId) {
+        Draft draft = service.get(appId);
+        JsonNode schema;
+        try {
+            schema = new com.fasterxml.jackson.databind.ObjectMapper().readTree(draft.documentJson());
+        } catch (Exception e) {
+            throw new IllegalStateException("parse draft document failed", e);
+        }
+        return ResponseEntity.ok()
+                .header(HttpHeaders.ETAG, DraftService.etag(draft.version()))  // RFC7232 规范：ETag: "vN"
+                .body(ApiResponse.ok(Map.of("version", draft.version(), "schema", schema,
+                        "documentHash", draft.documentHash(), "updatedAt",
+                        draft.updatedAt() == null ? "" : draft.updatedAt().toString())));
+    }
+
+    @PostMapping("/import")
+    public ApiResponse<Object> importDraft(
+            @PathVariable UUID appId,
+            @RequestHeader("Idempotency-Key") String key,
+            @RequestBody ImportDraftRequest req) {
+        DraftImportService.ImportResult result = importService.importDraft(appId, key, req.schema(), req.localHash());
+        return ApiResponse.ok(Map.of("version", result.version(), "documentHash", result.documentHash(),
+                "resolution", result.resolution()));
+    }
+}

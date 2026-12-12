@@ -1,0 +1,62 @@
+# Dimlu P1 本地基础设施：PostgreSQL 16 + Redis 7 + RustFS（单节点）
+# 版本写死（P1-SPEC.md §0.2 禁止 latest）；rustfs 1.0.7 GA 镜像。
+# 用法：先 cp .env.example .env 并填入本地值，再 docker compose up -d postgres redis rustfs
+# 凭据只从 .env 读取，仓库不含明文生产/固定密钥（.env 已被 .gitignore 排除）
+services:
+  postgres:
+    image: postgres:16.16
+    container_name: dimlu-postgres
+    environment:
+      POSTGRES_DB: ${DIMLU_PG_DB:-dimlu}
+      POSTGRES_USER: ${DIMLU_PG_USER:?set DIMLU_PG_USER in .env}
+      POSTGRES_PASSWORD: ${DIMLU_PG_PASSWORD:?set DIMLU_PG_PASSWORD in .env}
+      TZ: UTC
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dimlu -d dimlu"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7.4.12
+    container_name: dimlu-redis
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    container_name: dimlu-rustfs
+    security_opt:
+      - "no-new-privileges:true"
+    environment:
+      RUSTFS_VOLUMES: "/data/rustfs0"
+      RUSTFS_ADDRESS: "0.0.0.0:9000"
+      RUSTFS_CONSOLE_ADDRESS: "0.0.0.0:9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: ${DIMLU_RUSTFS_ACCESS_KEY:?set DIMLU_RUSTFS_ACCESS_KEY in .env}
+      RUSTFS_SECRET_KEY: ${DIMLU_RUSTFS_SECRET_KEY:?set DIMLU_RUSTFS_SECRET_KEY in .env}
+      RUSTFS_OBS_LOGGER_LEVEL: "info"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - rustfsdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9000/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
+  rustfsdata:

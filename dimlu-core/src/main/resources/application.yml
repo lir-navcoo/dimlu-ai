@@ -1,0 +1,78 @@
+# Dimlu P1 后端配置
+# 依据 P1-SPEC.md §1.3 / §4.1 / §6.3 / §7：所有连接与密钥从 env 读取，无字面默认值。
+# 缺失任一必需 env -> 占位符解析失败 -> 启动即退出（E07/E18/AC-17）。
+spring:
+  application:
+    name: dimlu-core
+  datasource:
+    url: ${DIMLU_PG_URL}
+    username: ${DIMLU_PG_USER}
+    password: ${DIMLU_PG_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 3000        # PG 连接预算 3s（§4.1 / E11）
+  data:
+    redis:
+      url: ${DIMLU_REDIS_URL}
+      connect-timeout: 2s             # Redis 连接 2s / 读取 3s（E11）
+      timeout: 3s
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+
+server:
+  port: ${DIMLU_SERVER_PORT:8080}
+  tomcat:
+    connection-timeout: 8s           # Controller 预算 8s（§4.1）
+
+mybatis-plus:
+  mapper-locations: classpath*:mapper/*.xml
+  type-aliases-package: dev.dimlu.core
+  # 仅含 UUID handler 的独立包：全局注册解决 @TableId 字段的 UUID 参数绑定；
+  # JsonbStringTypeHandler 仍只按字段显式引用，不在此全局注册（避免 String 被误转 jsonb）。
+  type-handlers-package: dev.dimlu.core.common.config.typehandler
+  configuration:
+    map-underscore-to-camel-case: true
+    default-statement-timeout: 3     # PG 单语句 3s（§4.1 / E11）
+  global-config:
+    db-config:
+      id-type: assign_uuid
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never            # 不泄漏内部细节
+
+logging:
+  level:
+    root: INFO
+    dev.dimlu: INFO
+  pattern:
+    console: "%d{ISO8601} %-5level [%X{requestId}] %logger{36} - %msg%n"
+
+dimlu:
+  # 服务端 context 注入，禁止请求传入（§1.3）
+  tenant-id: ${DIMLU_P1_TENANT_ID}
+  user-id: ${DIMLU_P1_USER_ID}
+  # bundle HMAC 签名密钥（§6.4 / E28）
+  signing-secret: ${DIMLU_P1_SIGNING_SECRET}
+  compile:
+    mode: ${DIMLU_COMPILE_MODE:structural}   # P1 只支持 structural；P3 切 node
+  storage:
+    endpoint: ${DIMLU_RUSTFS_ENDPOINT}
+    access-key: ${DIMLU_RUSTFS_ACCESS_KEY}
+    secret-key: ${DIMLU_RUSTFS_SECRET_KEY}
+    bucket: ${DIMLU_RUSTFS_BUCKET}
+    region: ${DIMLU_RUSTFS_REGION:us-east-1}
+    path-style: true
+    probe-on-startup: ${DIMLU_RUSTFS_PROBE_ON_STARTUP:true}
+    # 探测 + 单次 S3 调用超时预算（§7.2 / E11/E13）
+    connect-timeout-ms: 2000
+    read-timeout-ms: 3000
+    max-retries: 2
