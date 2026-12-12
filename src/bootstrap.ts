@@ -1,4 +1,37 @@
+function hideFirstShell() {
+  const first = document.getElementById('first-shell');
+  if (first) first.hidden = true;
+}
+
+/** Keep the pre-rendered shell until React has actually committed into #root. */
+function dismissFirstShellWhenReady() {
+  const first = document.getElementById('first-shell');
+  if (!first || first.hidden) return;
+  const root = document.getElementById('root');
+  if (!root || root.childElementCount > 0) {
+    hideFirstShell();
+    return;
+  }
+  if (typeof MutationObserver === 'undefined') {
+    window.setTimeout(hideFirstShell, 0);
+    return;
+  }
+  const observer = new MutationObserver(() => {
+    if (root.childElementCount > 0) {
+      observer.disconnect();
+      hideFirstShell();
+    }
+  });
+  observer.observe(root, { childList: true });
+  // Fail-safe: never leave a stale shell over an empty root forever.
+  window.setTimeout(() => {
+    observer.disconnect();
+    hideFirstShell();
+  }, 8000);
+}
+
 function showStartupFailure(error: unknown) {
+  hideFirstShell();
   const shell = document.getElementById('startup-status');
   if (!shell) return;
   const title = shell.querySelector<HTMLElement>('#startup-title');
@@ -27,6 +60,7 @@ export async function startApplication(
     // Dynamic import rejects on module fetch, parsing and static dependency linking errors.
     await load();
     shell.hidden = true;
+    dismissFirstShellWhenReady();
     return true;
   } catch (error) {
     showStartupFailure(error);

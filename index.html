@@ -6,52 +6,196 @@
     <meta name="theme-color" content="#f5f6f8" />
     <title>Dimlu · 低代码应用搭建</title>
     <style>
-      #startup-status {
+      :root {
+        --shell-bg: #f5f6f8;
+        --shell-surface: #ffffff;
+        --shell-ink: #1f2937;
+        --shell-muted: #8490a4;
+        --shell-border: #dde3ec;
+        --shell-accent: #4f5fdd;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background: var(--shell-bg);
+        color: var(--shell-ink);
+        font:
+          14px/1.6 'Segoe UI',
+          'PingFang SC',
+          'Microsoft YaHei',
+          sans-serif;
+      }
+      /* Static first shell: paints the built-in sample description before the app bundle arrives. */
+      #first-shell {
         position: fixed;
         inset: 0;
-        z-index: 2100;
-        display: grid;
-        place-items: center;
-        overflow: auto;
+        z-index: 2000;
+        overflow: hidden;
+        background: var(--shell-surface);
+      }
+      #first-shell[hidden] {
+        display: none;
+      }
+      .fs-topbar,
+      .fs-toolbar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--shell-border);
+        background: var(--shell-surface);
+      }
+      .fs-topbar {
+        height: 44px;
+        font-weight: 600;
+      }
+      .fs-logo::before {
+        content: '';
+        display: inline-block;
+        width: 18px;
+        height: 18px;
+        margin-right: 8px;
+        border: 2px solid var(--shell-ink);
+        border-radius: 5px;
+        vertical-align: -3px;
+      }
+      .fs-topbar .fs-app {
+        margin-left: auto;
+        color: var(--shell-muted);
+        font-size: 12px;
+        font-weight: 400;
+      }
+      .fs-toolbar {
+        height: 34px;
+        color: var(--shell-muted);
+        font-size: 12px;
+      }
+      .fs-main {
+        display: flex;
+        height: calc(100% - 78px);
+      }
+      .fs-rail,
+      .fs-sidebar {
+        border-right: 1px solid var(--shell-border);
+        background: var(--shell-bg);
+      }
+      .fs-rail {
+        width: 44px;
+        padding-top: 14px;
+        text-align: center;
+        color: var(--shell-muted);
+      }
+      .fs-rail i {
+        display: block;
+        width: 14px;
+        height: 14px;
+        margin: 0 auto 16px;
+        border: 1px solid var(--shell-border);
+        border-radius: 3px;
+      }
+      .fs-sidebar {
+        width: 72px;
+        padding: 10px 8px;
+        color: var(--shell-muted);
+        font-size: 11px;
+      }
+      .fs-canvas {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
         padding: 24px;
-        background: #f4f6fa;
-        color: #334155;
+      }
+      .fs-canvas h1 {
+        margin: 0 0 10px;
+        font-size: 20px;
+        font-weight: 600;
+        line-height: 1.4;
+      }
+      .fs-lcp {
+        max-width: 38ch;
+        margin: 0 0 20px;
+        color: var(--shell-muted);
+        font-size: 13px;
+        line-height: 1.7;
+      }
+      .fs-card {
+        max-width: 320px;
+        padding: 16px;
+        border: 1px solid var(--shell-border);
+        border-radius: 8px;
+        color: var(--shell-muted);
+        font-size: 12px;
+      }
+      #startup-status {
+        position: fixed;
+        right: 12px;
+        bottom: 12px;
+        z-index: 2100;
+        max-width: min(320px, calc(100% - 24px));
+        padding: 8px 12px;
+        border: 1px solid var(--shell-border);
+        border-radius: 8px;
+        background: var(--shell-surface);
+        color: var(--shell-muted);
         font:
-          14px/1.7 'Segoe UI',
+          12px/1.6 'Segoe UI',
           'Microsoft YaHei',
           sans-serif;
       }
       #startup-status[hidden] {
         display: none;
       }
-      #startup-status > div {
-        width: min(100%, 520px);
-      }
       #startup-status h1 {
-        font-size: 20px;
-        margin: 0 0 12px;
+        display: none;
+        margin: 0;
+        color: var(--shell-ink);
+        font-size: 14px;
+      }
+      #startup-status[role='alert'] h1 {
+        display: block;
+      }
+      #startup-status p {
+        margin: 0;
       }
       #startup-status button {
-        border: 1px solid #4f5fdd;
+        margin-top: 8px;
+        border: 1px solid var(--shell-accent);
         border-radius: 6px;
-        padding: 7px 14px;
-        background: #4f5fdd;
-        color: white;
+        padding: 4px 10px;
+        background: var(--shell-accent);
+        color: var(--shell-surface);
         font: inherit;
         cursor: pointer;
       }
       #startup-details {
+        margin: 8px 0 0;
         white-space: pre-wrap;
         overflow-wrap: anywhere;
-        color: #64748b;
         font:
-          12px/1.6 Consolas,
+          11px/1.5 Consolas,
           monospace;
       }
     </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="first-shell" aria-hidden="true">
+      <div class="fs-topbar">
+        <span class="fs-logo">Dimlu.ai</span>
+        <span class="fs-app">采购申请管理</span>
+      </div>
+      <div class="fs-toolbar">编辑　预览　100%</div>
+      <div class="fs-main">
+        <div class="fs-rail"><i></i><i></i><i></i></div>
+        <div class="fs-sidebar">采购申请管理</div>
+        <main class="fs-canvas">
+          <h1>采购申请管理</h1>
+          <p class="fs-lcp">从采购明细到金额校验，集中管理每一笔申请。演示数据，刷新页面后恢复初始记录。</p>
+          <div class="fs-card">搜索采购申请　查询　重置筛选　新建申请</div>
+        </main>
+      </div>
+    </div>
     <section id="startup-status" role="status" aria-live="polite">
       <div>
         <h1 id="startup-title">正在启动 Dimlu</h1>

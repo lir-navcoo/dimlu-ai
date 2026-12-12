@@ -14,6 +14,7 @@ afterEach(() => {
   document.body.replaceChildren();
   sessionStorage.clear();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('independent startup fallback', () => {
@@ -62,6 +63,41 @@ describe('independent startup fallback', () => {
     );
     expect(next.querySelector('img')).toBeNull();
   });
+  it('paints the sample description in a static first shell and removes it only after React owns #root', async () => {
+    vi.useFakeTimers();
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    const shellText = parsed.getElementById('first-shell')?.textContent || '';
+    expect(shellText).toContain('从采购明细到金额校验，集中管理每一笔申请。');
+    expect(parsed.querySelector('#first-shell .fs-lcp')).toBeTruthy();
+
+    const shell = mountShell();
+    const first = document.getElementById('first-shell')!;
+    const root = document.getElementById('root')!;
+    expect(first.hidden).toBe(false);
+    expect(
+      await startApplication(shell, async () => {
+        root.appendChild(document.createElement('div'));
+      }, vi.fn()),
+    ).toBe(true);
+    expect(first.hidden).toBe(true);
+  });
+
+  it('drops the static first shell when startup fails so the error surface is not stale', async () => {
+    const shell = mountShell();
+    const first = document.getElementById('first-shell')!;
+    expect(
+      await startApplication(
+        shell,
+        async () => {
+          throw new Error('bundle unavailable');
+        },
+        vi.fn(),
+      ),
+    ).toBe(false);
+    expect(first.hidden).toBe(true);
+    expect(shell.hidden).toBe(false);
+  });
+
   it('wires HTML to an entry with no static imports, keeping main and its static App graph behind dynamic import', () => {
     const parsed = new DOMParser().parseFromString(html, 'text/html');
     expect(parsed.querySelector('script[type="module"]')?.getAttribute('src')).toBe(
