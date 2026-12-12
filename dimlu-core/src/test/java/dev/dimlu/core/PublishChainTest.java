@@ -74,7 +74,7 @@ class PublishChainTest {
         TenantContext.set(tenant, user, "test-request");
         StructuralValidator validator = new StructuralValidator();
         StructuralCompileGate gate = new StructuralCompileGate(validator);
-        appService = new AppService(apps);
+        appService = new AppService(apps, pointers);
         draftService = new DraftService(drafts, appService, validator);
         importService = new DraftImportService(drafts, idem, appService, validator);
 

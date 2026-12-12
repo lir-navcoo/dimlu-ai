@@ -13,11 +13,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import dev.dimlu.core.app.port.AppRepository;
 import dev.dimlu.core.common.api.BusinessException;
+import dev.dimlu.core.common.api.PageResult;
 import dev.dimlu.core.common.context.TenantContext;
 import dev.dimlu.core.common.json.CanonicalJson;
 import dev.dimlu.core.release.domain.CompiledBundle;
 import dev.dimlu.core.release.domain.IdempotencyRecord;
 import dev.dimlu.core.release.domain.Release;
+import dev.dimlu.core.release.domain.ReleaseListItem;
 import dev.dimlu.core.release.port.CompileGatePort;
 import dev.dimlu.core.release.port.IdempotencyRepository;
 import dev.dimlu.core.release.port.BundleCache;
@@ -144,6 +146,15 @@ public class ReleaseService {
 
     public Release get(UUID appId, long releaseNo) {
         return releases.findByAppAndNo(appId, releaseNo).orElseThrow(BusinessException::notFound);
+    }
+
+    /**
+     * releases 分页列表（P2-SPEC §3.2 #15）：release_no DESC。
+     * app 不存在/已删/越权 -> 404（AC-P2-04）；无 release -> 200 空列表，不是 404（AC-P2-12）。
+     */
+    public PageResult<ReleaseListItem> listReleases(UUID appId, long page, int limit) {
+        if (apps.findById(appId).isEmpty()) throw BusinessException.notFound();
+        return releases.listByApp(appId, page, limit);
     }
 
     /** bundle 读取结果；cache 取 "HIT"/"MISS"，供响应头与 QA 判定样本是否命中。 */

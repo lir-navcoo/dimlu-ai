@@ -88,6 +88,21 @@ public class DraftImportService {
         return new ImportResult(version, documentHash, existing.isEmpty() ? "created" : "noop");
     }
 
+    /**
+     * F-3b（QA P2-D）：真并发同 owner 首建撞 uq_draft_owner。调用时机在 @Transactional
+     * 边界之外（事务已回滚），此刻读到的 draft 即并发胜者落库的权威状态——构造与既有
+     * hash 冲突同形的 409 三选一载荷（P2-SPEC §5.2 S5），绝不自动覆盖。
+     */
+    public BusinessException concurrentCreateConflict(UUID appId, String localHash) {
+        Draft winner = drafts.findByOwner(appId, TenantContext.userId())
+                .orElseThrow(() -> new IllegalStateException(
+                        "unique conflict reported but no draft visible: " + appId));
+        return BusinessException.conflict(Map.of(
+                "serverVersion", winner.version(),
+                "serverHash", winner.documentHash(),
+                "localHash", localHash));
+    }
+
     private static String writeJson(JsonNode schema) {
         try {
             return new ObjectMapper().writeValueAsString(schema);

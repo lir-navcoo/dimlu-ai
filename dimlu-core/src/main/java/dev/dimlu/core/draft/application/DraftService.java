@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import dev.dimlu.core.app.application.AppService;
+import dev.dimlu.core.common.api.ETag;
 import dev.dimlu.core.common.api.BusinessException;
 import dev.dimlu.core.common.context.TenantContext;
 import dev.dimlu.core.common.json.CanonicalJson;
@@ -34,33 +35,17 @@ public class DraftService {
 
     public record SaveResult(long version, String documentHash) {}
 
-    /**
-     * ETag 规范输出（P1-SPEC §4.1/§4.2 #3、AC-02）：RFC 7232 强校验器必须是带双引号的 "vN"。
-     * 输出侧唯一实现：PUT/GET draft 都走这里，保证前端抽出的 ETag 回传后能被 parseIfMatch 接受。
-     */
+    /** ETag 规范输出（AC-02）：唯一实现见 common.api.ETag，draft/app 两条端点共用。 */
     public static String etag(long version) {
-        return "\"v" + version + "\"";
+        return ETag.format(version);
     }
 
     /**
-     * 解析 If-Match -> 版本号。
-     * 优先接受 RFC 7232 规范形式 "vN"（前端 draftIfMatch 与 §11 抽取的 ETag 回传都走这条）；
-     * 同时兼容裸值 vN（旧脚本/手测直接写 v1），避免正常保存反而 400。非法值 400。
+     * 解析 If-Match -> 版本号（规范 "vN" + 裸值兼容，非法 400）。
+     * 唯一实现见 common.api.ETag，draft/app 两条端点共用。
      */
     public long parseIfMatch(String ifMatch) {
-        if (ifMatch == null) throw invalidIfMatch();
-        String raw = ifMatch.trim();
-        // 带引号：剥掉首尾双引号；裸值：原样使用
-        if (raw.length() >= 2 && raw.startsWith("\"") && raw.endsWith("\"")) {
-            raw = raw.substring(1, raw.length() - 1);
-        }
-        if (!raw.matches("v\\d+")) throw invalidIfMatch();
-        return Long.parseLong(raw.substring(1));
-    }
-
-    private static BusinessException invalidIfMatch() {
-        return BusinessException.badRequest(Map.of("issues", List.of(Map.of(
-                "path", "/If-Match", "code", "invalid", "message", "expected If-Match: \"v<version>\""))));
+        return ETag.parse(ifMatch);
     }
 
     /** 写入草稿：首次创建 v1；后续 CAS 递增。 */

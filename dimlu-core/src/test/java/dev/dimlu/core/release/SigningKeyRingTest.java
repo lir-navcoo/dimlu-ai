@@ -194,6 +194,10 @@ class SigningKeyRingTest {
                 seen.set(TenantContext.tenantId()); // 无上下文时抛异常，正好验证探针是否建立上下文
                 return kids;
             }
+            @Override public dev.dimlu.core.common.api.PageResult<dev.dimlu.core.release.domain.ReleaseListItem>
+                    listByApp(UUID appId, long page, int limit) {
+                return dev.dimlu.core.common.api.PageResult.of(java.util.List.of(), 0, page, limit);
+            }
         };
     }
 

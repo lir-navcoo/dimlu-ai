@@ -26,6 +26,8 @@ public class AppDo {
     private long revisionSeq;
     @TableField("release_seq")
     private long releaseSeq;
+    /** 目录改名乐观锁（P2-SPEC §2.3）：CAS 递增，不匹配 409。 */
+    private long version;
     @TableField("created_at")
     private Instant createdAt;
     @TableField("updated_at")
@@ -47,6 +49,8 @@ public class AppDo {
     public void setRevisionSeq(long revisionSeq) { this.revisionSeq = revisionSeq; }
     public long getReleaseSeq() { return releaseSeq; }
     public void setReleaseSeq(long releaseSeq) { this.releaseSeq = releaseSeq; }
+    public long getVersion() { return version; }
+    public void setVersion(long version) { this.version = version; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

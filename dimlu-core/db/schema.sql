@@ -16,15 +16,26 @@ CREATE TABLE IF NOT EXISTS app (
     status        text        NOT NULL DEFAULT 'active',
     revision_seq  bigint      NOT NULL DEFAULT 0,
     release_seq   bigint      NOT NULL DEFAULT 0,
+    -- P2 目录改名乐观锁（P2-SPEC §2.3）：CAS 递增，PATCH 不匹配 409。
+    version       bigint      NOT NULL DEFAULT 1,
     created_at    timestamptz NOT NULL DEFAULT now(),
     updated_at    timestamptz NOT NULL DEFAULT now(),
     deleted_at    timestamptz NULL,
-    CONSTRAINT ck_app_status CHECK (status IN ('active', 'archived')),
-    CONSTRAINT ck_app_key    CHECK (app_key ~ '^[a-zA-Z][a-zA-Z0-9_.-]*$')
+    CONSTRAINT ck_app_status  CHECK (status IN ('active', 'archived')),
+    CONSTRAINT ck_app_key     CHECK (app_key ~ '^[a-zA-Z][a-zA-Z0-9_.-]*$'),
+    CONSTRAINT ck_app_version CHECK (version > 0)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_app_tenant_key     ON app (tenant_id, app_key) WHERE deleted_at IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_app_tenant_id      ON app (tenant_id, id);
 CREATE INDEX        IF NOT EXISTS idx_app_tenant        ON app (tenant_id, created_at DESC);
+
+-- P2 目录迁移 Expand 登记（P2-SPEC §2.3，2026-12-12；沿用 §8.3 手工 DDL + 惯例，无迁移工具）：
+--   备份 → 下列 ALTER → 校验：
+--     ALTER TABLE app ADD COLUMN IF NOT EXISTS version bigint NOT NULL DEFAULT 1;
+--     ALTER TABLE app ADD CONSTRAINT ck_app_version CHECK (version > 0);  -- 重跑需先判重
+--   校验：现有行数不变；SELECT count(*) FROM app WHERE version <> 1 为 0。
+--   回滚（仅本地/测试）：ALTER TABLE app DROP COLUMN IF EXISTS version;
+--   同步：本文件 app 表定义已含 version 列与 ck_app_version CHECK（建表语句与存量库一致）。
 
 -- 2) draft 工作副本（一人一 app 一份；不是状态机状态）
 CREATE TABLE IF NOT EXISTS draft (

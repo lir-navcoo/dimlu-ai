@@ -8,7 +8,9 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 
 import org.apache.ibatis.annotations.Param;
 
-/** release 数据访问：只 INSERT，禁止 UPDATE（§5.4）。 */
+import dev.dimlu.core.release.domain.ReleaseListItem;
+
+/** release 数据访问：只 INSERT，禁止 UPDATE（§5.4）；P2 列表只读（§3.2 #15）。 */
 public interface ReleaseMapper extends BaseMapper<ReleaseDo> {
 
     ReleaseDo selectByAppAndNo(@Param("appId") UUID appId, @Param("releaseNo") long releaseNo);
@@ -17,4 +19,10 @@ public interface ReleaseMapper extends BaseMapper<ReleaseDo> {
 
     /** 非删除 release 用到的 kid 去重清单（§6.4.3 启动覆盖检查）。 */
     List<String> selectDistinctKeyIds();
+
+    /** releases 分页（P2-SPEC §3.2 #15）：revisionNo 经 revision join 推导，release_no DESC。 */
+    List<ReleaseListItem> selectListByApp(@Param("appId") UUID appId,
+            @Param("limit") int limit, @Param("offset") long offset);
+
+    long countByApp(@Param("appId") UUID appId);
 }

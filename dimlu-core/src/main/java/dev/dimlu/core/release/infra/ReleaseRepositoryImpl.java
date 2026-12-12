@@ -7,7 +7,9 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Repository;
 
+import dev.dimlu.core.common.api.PageResult;
 import dev.dimlu.core.release.domain.Release;
+import dev.dimlu.core.release.domain.ReleaseListItem;
 import dev.dimlu.core.release.port.ReleaseRepository;
 
 /** release 端口实现。 */
@@ -59,6 +61,14 @@ public class ReleaseRepositoryImpl implements ReleaseRepository {
     @Override
     public List<String> findDistinctKeyIds() {
         return mapper.selectDistinctKeyIds();
+    }
+
+    @Override
+    public PageResult<ReleaseListItem> listByApp(UUID appId, long page, int limit) {
+        long offset = (page - 1) * limit;
+        List<ReleaseListItem> items = mapper.selectListByApp(appId, limit, offset);
+        long total = mapper.countByApp(appId);
+        return PageResult.of(items, total, page, limit);
     }
 
     private static Release toDomain(ReleaseDo d) {

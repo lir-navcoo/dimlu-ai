@@ -11,14 +11,40 @@
         <result property="status" column="status"/>
         <result property="revisionSeq" column="revision_seq"/>
         <result property="releaseSeq" column="release_seq"/>
+        <result property="version" column="version"/>
         <result property="createdAt" column="created_at"/>
         <result property="updatedAt" column="updated_at"/>
         <result property="deletedAt" column="deleted_at"/>
     </resultMap>
 
+    <!-- B-1（QA P2-D）：record 无 setter，必须走 <constructor> 位置式构造器映射。
+         注意：javaType 必须写原生别名 _long（"long" 别名解析为装箱 Long，会撞
+         NoSuchMethodException(Long)——record 规范构造器签名是 (UUID,String,String,String,long,Instant,Instant,long)）。
+         arg 顺序与 selectListPage 的 SELECT 列序一致。 -->
+    <resultMap id="appListItemMap" type="dev.dimlu.core.app.domain.AppListItem">
+        <constructor>
+            <idArg column="id" javaType="java.util.UUID" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+            <arg column="app_key" javaType="String"/>
+            <arg column="title" javaType="String"/>
+            <arg column="status" javaType="String"/>
+            <arg column="version" javaType="_long"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+            <arg column="updated_at" javaType="java.time.Instant"/>
+            <arg column="page_count" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="cols">
+        id, tenant_id, app_key, title, status, revision_seq, release_seq, version,
+        created_at, updated_at, deleted_at
+    </sql>
+
     <select id="selectByAppKey" resultMap="appMap">
-        SELECT id, tenant_id, app_key, title, status, revision_seq, release_seq, created_at, updated_at, deleted_at
-        FROM app WHERE app_key = #{appKey} AND deleted_at IS NULL
+        SELECT <include refid="cols"/> FROM app WHERE app_key = #{appKey} AND deleted_at IS NULL
+    </select>
+
+    <select id="selectActiveById" resultMap="appMap">
+        SELECT <include refid="cols"/> FROM app WHERE id = #{appId} AND deleted_at IS NULL
     </select>
 
     <select id="lockRevisionSeq" resultType="long">
@@ -38,7 +64,36 @@
     </update>
 
     <select id="selectAll" resultMap="appMap">
-        SELECT id, tenant_id, app_key, title, status, revision_seq, release_seq, created_at, updated_at, deleted_at
-        FROM app WHERE deleted_at IS NULL ORDER BY created_at DESC
+        SELECT <include refid="cols"/> FROM app WHERE deleted_at IS NULL ORDER BY created_at DESC
     </select>
+
+    <!-- 目录列表（P2-SPEC §3.2 #12）：只返回 deleted_at IS NULL；created_at DESC = 本地加入顺序；
+         pageCount = 当前用户 draft 的 pages 数组长度，无草稿为 0（AC-P2-03）。
+         tenant 条件由 TenantLineInnerInterceptor 对 app 与 draft 两表分别注入（E09）。
+         多用户语义已知限制：pageCount = 当前用户草稿页数（P2-SPEC §3.2 #12 显式登记）。 -->
+    <select id="selectListPage" resultMap="appListItemMap">
+        SELECT a.id, a.app_key, a.title, a.status, a.version, a.created_at, a.updated_at,
+               COALESCE(jsonb_array_length(d.document->'pages'), 0) AS page_count
+        FROM app a
+        LEFT JOIN draft d ON d.app_id = a.id AND d.user_id = #{userId} AND d.deleted_at IS NULL
+        WHERE a.deleted_at IS NULL
+        <if test="appKey != null">AND a.app_key = #{appKey}</if>
+        ORDER BY a.created_at DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countList" resultType="long">
+        SELECT count(*) FROM app WHERE deleted_at IS NULL
+        <if test="appKey != null">AND app_key = #{appKey}</if>
+    </select>
+
+    <update id="casRename">
+        UPDATE app SET title = #{title}, version = version + 1, updated_at = now()
+        WHERE id = #{appId} AND version = #{expectedVersion} AND deleted_at IS NULL
+    </update>
+
+    <update id="softDelete">
+        UPDATE app SET deleted_at = now(), updated_at = now()
+        WHERE id = #{appId} AND deleted_at IS NULL
+    </update>
 </mapper>

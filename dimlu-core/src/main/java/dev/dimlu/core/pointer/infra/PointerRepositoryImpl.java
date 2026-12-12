@@ -42,6 +42,11 @@ public class PointerRepositoryImpl implements PointerRepository {
         return mapper.casSwitch(appId, releaseId, expectedVersion, activatedBy) == 1;
     }
 
+    @Override
+    public boolean softDeleteByApp(UUID appId) {
+        return mapper.softDeleteByApp(appId) == 1;
+    }
+
     private static DeploymentPointer toDomain(PointerDo d) {
         return new DeploymentPointer(d.getId(), d.getAppId(), d.getReleaseId(), d.getVersion(),
                 d.getActivatedAt(), d.getActivatedBy());

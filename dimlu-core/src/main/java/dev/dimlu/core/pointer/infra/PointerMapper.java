@@ -13,4 +13,7 @@ public interface PointerMapper extends BaseMapper<PointerDo> {
 
     int casSwitch(@Param("appId") UUID appId, @Param("releaseId") UUID releaseId,
                   @Param("expectedVersion") long expectedVersion, @Param("activatedBy") UUID activatedBy);
+
+    /** 软删该 app 的指针（P2-SPEC §2.4）。 */
+    int softDeleteByApp(@Param("appId") UUID appId);
 }

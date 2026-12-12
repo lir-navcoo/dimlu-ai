@@ -44,4 +44,39 @@
     <select id="selectDistinctKeyIds" resultType="string">
         SELECT DISTINCT key_id FROM release WHERE deleted_at IS NULL
     </select>
+
+    <!-- releases 列表（P2-SPEC §3.2 #15）：release_no DESC；revisionNo 经 revision join 推导；
+         不返回 signature/bundleKey/ir（防伪边界在 bundle 读取端点，§6.4.2）。
+         tenant 条件由 TenantLineInnerInterceptor 对 release 与 revision 两表分别注入（E09）。 -->
+    <!-- B-1（QA P2-D）：record 无 setter，必须走 <constructor> 位置式构造器映射。
+         注意：javaType 必须写原生别名 _long（"long" 别名解析为装箱 Long，会撞
+         NoSuchMethodException(Long)——record 规范构造器签名是原生 long）。
+         arg 顺序与 selectListByApp 的 SELECT 列序一致。 -->
+    <resultMap id="releaseListItemMap" type="dev.dimlu.core.release.domain.ReleaseListItem">
+        <constructor>
+            <idArg column="id" javaType="java.util.UUID" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+            <arg column="release_no" javaType="_long"/>
+            <arg column="revision_no" javaType="_long"/>
+            <arg column="schema_hash" javaType="String"/>
+            <arg column="ir_format" javaType="String"/>
+            <arg column="compiler_version" javaType="String"/>
+            <arg column="bundle_size" javaType="_long"/>
+            <arg column="key_id" javaType="String"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectListByApp" resultMap="releaseListItemMap">
+        SELECT r.id, r.release_no, COALESCE(v.revision_no, 0) AS revision_no, r.schema_hash,
+               r.ir_format, r.compiler_version, r.bundle_size, r.key_id, r.created_at
+        FROM release r
+        LEFT JOIN revision v ON v.id = r.revision_id AND v.deleted_at IS NULL
+        WHERE r.app_id = #{appId} AND r.deleted_at IS NULL
+        ORDER BY r.release_no DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countByApp" resultType="long">
+        SELECT count(*) FROM release WHERE app_id = #{appId} AND deleted_at IS NULL
+    </select>
 </mapper>

@@ -3,18 +3,24 @@ package dev.dimlu.core;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import dev.dimlu.core.app.domain.App;
+import dev.dimlu.core.app.domain.AppListItem;
 import dev.dimlu.core.app.port.AppRepository;
+import dev.dimlu.core.common.api.PageResult;
+import dev.dimlu.core.common.context.TenantContext;
 import dev.dimlu.core.draft.domain.Draft;
 import dev.dimlu.core.draft.port.DraftRepository;
 import dev.dimlu.core.release.domain.IdempotencyRecord;
 import dev.dimlu.core.release.domain.Release;
+import dev.dimlu.core.release.domain.ReleaseListItem;
 import dev.dimlu.core.release.port.IdempotencyRepository;
 import dev.dimlu.core.release.port.ObjectStorePort;
 import dev.dimlu.core.release.port.ReleaseRepository;
@@ -28,30 +34,87 @@ public final class Fakes {
 
     private Fakes() {}
 
+    /** 读当前租户；无 context 返回 null（仅旧测试直构 App 的 legacy 路径使用）。 */
+    static UUID currentTenantOrNull() {
+        try {
+            return TenantContext.tenantId();
+        } catch (IllegalStateException noContext) {
+            return null;
+        }
+    }
+
     public static class FakeApps implements AppRepository {
         public final Map<UUID, App> data = new ConcurrentHashMap<>();
         public final Map<String, UUID> byKey = new ConcurrentHashMap<>();
+        public final Set<UUID> deleted = ConcurrentHashMap.newKeySet();
+        public final Map<UUID, Instant> createdAtByApp = new ConcurrentHashMap<>();
+        /** 模拟真实 SQL 的 draft join 推导：key = appId|userId -> pageCount。 */
+        public final Map<String, Long> pageCountByApp = new ConcurrentHashMap<>();
 
         @Override public App insert(App app) {
             data.put(app.id(), app);
             byKey.put(app.appKey(), app.id());
+            createdAtByApp.putIfAbsent(app.id(), Instant.now());
             return app;
         }
         @Override public Optional<App> findByAppKey(String key) {
-            return Optional.ofNullable(byKey.get(key)).map(data::get);
+            UUID id = byKey.get(key);
+            if (id == null) return Optional.empty();
+            App a = data.get(id);
+            if (a == null || deleted.contains(a.id())) return Optional.empty();
+            return Optional.of(a);
         }
-        @Override public Optional<App> findById(UUID id) { return Optional.ofNullable(data.get(id)); }
+        /** 与真实行为一致：软删行不可见；显式 tenantId 的 app 不属于当前租户则不可见（越权统一 404）。 */
+        @Override public Optional<App> findById(UUID id) {
+            App a = data.get(id);
+            if (a == null || deleted.contains(a.id())) return Optional.empty();
+            UUID ctx = currentTenantOrNull();
+            if (a.tenantId() != null && !a.tenantId().equals(ctx)) return Optional.empty();
+            return Optional.of(a);
+        }
+        @Override public PageResult<AppListItem> list(String appKey, long page, int limit) {
+            UUID ctx = currentTenantOrNull();
+            List<App> visible = data.values().stream()
+                    .filter(a -> !deleted.contains(a.id()))
+                    .filter(a -> appKey == null || appKey.equals(a.appKey()))
+                    .filter(a -> a.tenantId() == null || a.tenantId().equals(ctx))
+                    .sorted(Comparator.comparing(
+                            (App a) -> createdAtByApp.getOrDefault(a.id(), Instant.EPOCH)).reversed())
+                    .toList();
+            long total = visible.size();
+            long offset = (page - 1) * limit;
+            List<AppListItem> items = visible.stream()
+                    .skip(offset)
+                    .limit(limit)
+                    .map(a -> new AppListItem(a.id(), a.appKey(), a.title(), a.status(), a.version(),
+                            createdAtByApp.get(a.id()), createdAtByApp.get(a.id()),
+                            pageCountByApp.getOrDefault(a.id() + "|" + ctx, 0L)))
+                    .toList();
+            return PageResult.of(items, total, page, limit);
+        }
+        @Override public boolean casRename(UUID appId, long expectedVersion, String title) {
+            App a = data.get(appId);
+            if (a == null || deleted.contains(appId) || a.version() != expectedVersion) return false;
+            data.put(appId, new App(a.id(), a.tenantId(), a.appKey(), title, a.status(),
+                    a.revisionSeq(), a.releaseSeq(), a.version() + 1));
+            return true;
+        }
+        @Override public boolean softDelete(UUID appId) {
+            App a = data.get(appId);
+            if (a == null || !deleted.add(appId)) return false;
+            return true;
+        }
         @Override public long nextRevisionNo(UUID appId) {
             App a = data.get(appId);
             App next = new App(a.id(), a.tenantId(), a.appKey(), a.title(), a.status(),
-                    a.revisionSeq() + 1, a.releaseSeq());
+                    a.revisionSeq() + 1, a.releaseSeq(), a.version());
             data.put(appId, next);
             return next.revisionSeq();
         }
         @Override public long nextReleaseNo(UUID appId) {
             App a = data.get(appId);
             App next = new App(a.id(), a.tenantId(), a.appKey(), a.title(), a.status(),
-                    a.revisionSeq(), a.releaseSeq() + 1);
+                    a.revisionSeq(), a.releaseSeq() + 1, a.version());
             data.put(appId, next);
             return next.releaseSeq();
         }
@@ -94,6 +157,8 @@ public final class Fakes {
     public static class FakeReleases implements ReleaseRepository {
         public final Map<UUID, Release> byId = new ConcurrentHashMap<>();
         public final List<Release> all = Collections.synchronizedList(new ArrayList<>());
+        /** 模拟真实 SQL 的 revision join：releaseId -> revisionNo。 */
+        public final Map<UUID, Long> revisionNoByRelease = new ConcurrentHashMap<>();
         @Override public Release insert(Release r) { byId.put(r.id(), r); all.add(r); return r; }
         @Override public Optional<Release> findById(UUID id) { return Optional.ofNullable(byId.get(id)); }
         @Override public Optional<Release> findByAppAndNo(UUID appId, long no) {
@@ -102,8 +167,24 @@ public final class Fakes {
         @Override public Optional<Release> findByIdempotencyKey(String key) {
             return all.stream().filter(r -> key.equals(r.idempotencyKey())).findFirst();
         }
-        @Override public java.util.List<String> findDistinctKeyIds() {
+        @Override public List<String> findDistinctKeyIds() {
             return all.stream().map(Release::keyId).filter(java.util.Objects::nonNull).distinct().toList();
+        }
+        @Override public PageResult<ReleaseListItem> listByApp(UUID appId, long page, int limit) {
+            List<Release> mine = all.stream()
+                    .filter(r -> r.appId().equals(appId))
+                    .sorted(Comparator.comparingLong(Release::releaseNo).reversed())
+                    .toList();
+            long total = mine.size();
+            long offset = (page - 1) * limit;
+            List<ReleaseListItem> items = mine.stream()
+                    .skip(offset)
+                    .limit(limit)
+                    .map(r -> new ReleaseListItem(r.id(), r.releaseNo(),
+                            revisionNoByRelease.getOrDefault(r.id(), 0L), r.schemaHash(), r.irFormat(),
+                            r.compilerVersion(), r.bundleSize(), r.keyId(), r.createdAt()))
+                    .toList();
+            return PageResult.of(items, total, page, limit);
         }
     }
 
@@ -141,15 +222,24 @@ public final class Fakes {
 
     public static class FakePointers implements PointerRepository {
         public final Map<UUID, DeploymentPointer> byApp = new ConcurrentHashMap<>();
+        public final Set<UUID> deleted = ConcurrentHashMap.newKeySet();
         @Override public Optional<DeploymentPointer> findByApp(UUID appId) {
-            return Optional.ofNullable(byApp.get(appId));
+            DeploymentPointer p = byApp.get(appId);
+            if (p == null || deleted.contains(appId)) return Optional.empty();
+            return Optional.of(p);
         }
         @Override public DeploymentPointer insert(DeploymentPointer p) { byApp.put(p.appId(), p); return p; }
         @Override public boolean casSwitch(UUID appId, UUID releaseId, long expected, UUID by) {
             DeploymentPointer cur = byApp.get(appId);
-            if (cur == null || cur.version() != expected) return false;
+            if (cur == null || deleted.contains(appId) || cur.version() != expected) return false;
             byApp.put(appId, new DeploymentPointer(cur.id(), cur.appId(), releaseId, cur.version() + 1,
                     Instant.now(), by));
+            return true;
+        }
+        @Override public boolean softDeleteByApp(UUID appId) {
+            DeploymentPointer p = byApp.get(appId);
+            if (p == null || deleted.contains(appId)) return false;
+            deleted.add(appId);
             return true;
         }
     }

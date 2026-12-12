@@ -8,6 +8,9 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import dev.dimlu.core.app.domain.App;
+import dev.dimlu.core.app.domain.AppListItem;
+import dev.dimlu.core.common.api.PageResult;
+import dev.dimlu.core.common.context.TenantContext;
 import dev.dimlu.core.app.port.AppRepository;
 
 /** app 端口实现：DO <-> 领域对象转换，租户条件由拦截器注入。 */
@@ -29,6 +32,7 @@ public class AppRepositoryImpl implements AppRepository {
         doObj.setStatus(app.status());
         doObj.setRevisionSeq(app.revisionSeq());
         doObj.setReleaseSeq(app.releaseSeq());
+        doObj.setVersion(app.version());
         mapper.insert(doObj);
         return app;
     }
@@ -40,7 +44,26 @@ public class AppRepositoryImpl implements AppRepository {
 
     @Override
     public Optional<App> findById(UUID appId) {
-        return Optional.ofNullable(mapper.selectById(appId)).map(AppRepositoryImpl::toDomain);
+        return Optional.ofNullable(mapper.selectActiveById(appId)).map(AppRepositoryImpl::toDomain);
+    }
+
+    @Override
+    public PageResult<AppListItem> list(String appKey, long page, int limit) {
+        long offset = (page - 1) * limit;
+        List<AppListItem> items =
+                mapper.selectListPage(appKey, TenantContext.userId(), limit, offset);
+        long total = mapper.countList(appKey);
+        return PageResult.of(items, total, page, limit);
+    }
+
+    @Override
+    public boolean casRename(UUID appId, long expectedVersion, String title) {
+        return mapper.casRename(appId, expectedVersion, title) == 1;
+    }
+
+    @Override
+    public boolean softDelete(UUID appId) {
+        return mapper.softDelete(appId) == 1;
     }
 
     @Override
@@ -74,6 +97,6 @@ public class AppRepositoryImpl implements AppRepository {
 
     private static App toDomain(AppDo d) {
         return new App(d.getId(), d.getTenantId(), d.getAppKey(), d.getTitle(), d.getStatus(),
-                d.getRevisionSeq(), d.getReleaseSeq());
+                d.getRevisionSeq(), d.getReleaseSeq(), d.getVersion());
     }
 }

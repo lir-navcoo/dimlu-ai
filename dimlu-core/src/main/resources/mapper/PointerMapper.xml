@@ -28,4 +28,10 @@
             activated_by = #{activatedBy}, updated_at = now()
         WHERE app_id = #{appId} AND version = #{expectedVersion} AND deleted_at IS NULL
     </update>
+
+    <!-- 软删（P2-SPEC §2.4）：与 app 软删同一事务；历史 release 行与 bundle 不动。 -->
+    <update id="softDeleteByApp">
+        UPDATE deployment_pointer SET deleted_at = now(), updated_at = now()
+        WHERE app_id = #{appId} AND deleted_at IS NULL
+    </update>
 </mapper>

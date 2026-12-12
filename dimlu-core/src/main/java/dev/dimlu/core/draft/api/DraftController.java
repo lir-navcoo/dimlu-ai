@@ -74,7 +74,14 @@ public class DraftController {
             @PathVariable UUID appId,
             @RequestHeader("Idempotency-Key") String key,
             @RequestBody ImportDraftRequest req) {
-        DraftImportService.ImportResult result = importService.importDraft(appId, key, req.schema(), req.localHash());
+        DraftImportService.ImportResult result;
+        try {
+            result = importService.importDraft(appId, key, req.schema(), req.localHash());
+        } catch (org.springframework.dao.DuplicateKeyException dupe) {
+            // F-3b（QA P2-D）：真并发同 owner 首建撞 uq_draft_owner —— importService 事务已回滚，
+            // 此处按既有 409 三选一语义转译（P2-SPEC §5.4）；其他 PSQLException 不属于唯一约束，不在此吞。
+            throw importService.concurrentCreateConflict(appId, req.localHash());
+        }
         return ApiResponse.ok(Map.of("version", result.version(), "documentHash", result.documentHash(),
                 "resolution", result.resolution()));
     }

@@ -2,6 +2,7 @@ package dev.dimlu.core.release.api;
 // SECURITY-WAIVER E33: 幂等键冲突（同 key 不同 requestHash）由 ReleaseService/DraftImportService 返回 409 conflict；本文件为 DTO/DO/端口，不含请求处理。
 // SECURITY-WAIVER E08: P1 契约 §1.3：无 token 认证。tenant guard 从 env 注入，发布物按 tenant_id 过滤。
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -15,19 +16,23 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import dev.dimlu.core.common.api.ApiResponse;
+import dev.dimlu.core.common.api.PageQuery;
+import dev.dimlu.core.common.api.PageResult;
 import dev.dimlu.core.pointer.port.PointerRepository;
 import dev.dimlu.core.release.application.ReleaseService;
 import dev.dimlu.core.release.domain.Release;
+import dev.dimlu.core.release.domain.ReleaseListItem;
 import dev.dimlu.core.revision.domain.Revision;
 import dev.dimlu.core.revision.port.RevisionRepository;
 
-/** §4.2 #6/#7/#8。 */
+/** §4.2 #6/#7/#8 + P2-SPEC §3.2 #15（releases 分页列表）。 */
 @RestController
 @RequestMapping("/api/v1/apps/{appId}/releases")
 public class ReleaseController {
@@ -58,6 +63,33 @@ public class ReleaseController {
                 "irFormat", result.irFormat(),
                 "compilerVersion", result.compilerVersion(),
                 "keyId", result.keyId())));
+    }
+
+    /** #15 releases 分页列表（P2-SPEC §3.2）：无 release 返回 200 空列表，不是 404（AC-P2-12）。 */
+    @GetMapping
+    public ApiResponse<Object> list(
+            @PathVariable UUID appId,
+            @RequestParam(required = false) String page,
+            @RequestParam(required = false) String limit) {
+        PageQuery pq = PageQuery.parse(page, limit);
+        PageResult<ReleaseListItem> result = service.listReleases(appId, pq.page(), pq.limit());
+        UUID activeReleaseId = pointers.findByApp(appId).map(p -> p.releaseId()).orElse(null);
+        List<Map<String, Object>> items = result.items().stream().map(item -> {
+            Map<String, Object> view = new java.util.LinkedHashMap<String, Object>();
+            view.put("releaseId", item.releaseId().toString());
+            view.put("releaseNo", item.releaseNo());
+            view.put("revisionNo", item.revisionNo());
+            view.put("schemaHash", item.schemaHash());
+            view.put("irFormat", item.irFormat());
+            view.put("compilerVersion", item.compilerVersion());
+            view.put("bundleSize", item.bundleSize());
+            view.put("keyId", item.keyId());
+            // activated：至多一条 true（uq_pointer_app 不变量，AC-P2-11）
+            view.put("activated", activeReleaseId != null && activeReleaseId.equals(item.releaseId()));
+            view.put("createdAt", item.createdAt() == null ? "" : item.createdAt().toString());
+            return view;
+        }).toList();
+        return ApiResponse.ok(PageResult.of(items, result.total(), result.page(), result.limit()));
     }
 
     @GetMapping("/{releaseNo}")

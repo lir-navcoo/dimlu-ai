@@ -54,9 +54,9 @@ class DraftEtagTest {
     void setUp() {
         TenantContext.set(UUID.randomUUID(), UUID.randomUUID(), "etag-test");
         Fakes.FakeApps apps = new Fakes.FakeApps();
-        apps.insert(new App(UUID.randomUUID(), null, "demo", "演示", "active", 0, 0));
+        apps.insert(new App(UUID.randomUUID(), null, "demo", "演示", "active", 0, 0, 1));
         appId = apps.data.keySet().iterator().next();
-        appService = new AppService(apps);
+        appService = new AppService(apps, new Fakes.FakePointers());
         drafts = new Fakes.FakeDrafts();
         service = new DraftService(drafts, appService, new StructuralValidator());
     }
