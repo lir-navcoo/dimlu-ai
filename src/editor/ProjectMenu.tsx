@@ -6,6 +6,25 @@ import { useDirtyDraftCount } from './session';
 import { Button, Tip } from '../ui/primitives';
 import type { ProjectStorage, ProjectStorageSnapshot } from '../../packages/editor/project-storage';
 
+export function RemoteDraftSaveNotice({
+  remote,
+  attempt,
+}: {
+  remote: ProjectStorageSnapshot['remote'];
+  attempt: { busy: boolean; error?: string } | null;
+}) {
+  const error = attempt?.error ?? remote.error;
+  if (remote.status === 'conflict' || remote.status === 'import-pending') return null;
+  if (error) return <div className="project-storage-notice" role="alert">服务端草稿保存失败：{error}</div>;
+  if (!attempt) return null;
+
+  let message: string;
+  if (attempt.busy || remote.status === 'saving') message = '正在保存服务端草稿…';
+  else if (remote.status === 'saved') message = `服务端草稿已保存（版本 ${remote.version}）。`;
+  else message = '草稿尚未上传。可从项目菜单再次保存到服务端。';
+  return <div className="project-storage-notice" role="status">{message}</div>;
+}
+
 function downloadRaw(raw: string) {
   const url = URL.createObjectURL(new Blob([raw], { type: 'text/plain;charset=utf-8' }));
   const anchor = document.createElement('a');
@@ -17,9 +36,13 @@ function downloadRaw(raw: string) {
 export function ProjectMenu({
   project,
   snapshot,
+  onSaveRemoteDraft,
+  remoteSaveBusy,
 }: {
   project: ProjectStorage;
   snapshot: ProjectStorageSnapshot;
+  onSaveRemoteDraft?: () => Promise<void>;
+  remoteSaveBusy?: boolean;
 }) {
   const [confirmation, setConfirmation] = useState<'replace' | 'reset' | null>(null);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -75,6 +98,15 @@ export function ProjectMenu({
                     onClick={snapshot.status === 'error' ? project.retry : project.flush}
                   >
                     {snapshot.status === 'error' ? '重试保存当前项目' : '立即保存项目'}
+                  </Menu.Item>
+                )}
+                {onSaveRemoteDraft && (
+                  <Menu.Item
+                    className="ui-menu-item"
+                    disabled={snapshot.protected || remoteSaveBusy || !!snapshot.remote.conflict}
+                    onClick={() => void onSaveRemoteDraft()}
+                  >
+                    {remoteSaveBusy ? '正在保存服务端草稿…' : '保存到服务端草稿'}
                   </Menu.Item>
                 )}
                 {snapshot.raw !== null && (

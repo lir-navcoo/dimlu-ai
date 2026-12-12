@@ -1,0 +1,36 @@
+.draft-conflict-dialog {
+  --modal-width: 520px;
+}
+.draft-conflict-dialog > header {
+  display: grid;
+  gap: 4px;
+}
+.draft-conflict-dialog > header h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.draft-conflict-hashes {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.draft-conflict-hashes > div {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 12px;
+  border: 1px solid var(--material-border-soft);
+  border-radius: var(--material-radius-md);
+}
+.draft-conflict-hashes dt {
+  font-size: var(--material-font-sm);
+  color: var(--material-text-muted);
+}
+.draft-conflict-hashes dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--material-font-sm);
+  font-variant-numeric: tabular-nums;
+}

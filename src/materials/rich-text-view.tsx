@@ -158,7 +158,8 @@ export function RichTextView({
   const content = useMemo(() => {
     if (typeof document === 'undefined') return null;
     const template = document.createElement('template');
-    template.innerHTML = html;
+    // Inert parse only; renderNode rebuilds an allowlisted tree before anything mounts.
+    template.innerHTML = html; /* sanitize: inert template + allowlist rebuild only */
     return Array.from(template.content.childNodes).map((node, index) =>
       renderNode(node, String(index)),
     );

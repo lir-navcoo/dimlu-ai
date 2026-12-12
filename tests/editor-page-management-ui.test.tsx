@@ -19,6 +19,8 @@ import { registry } from '../src/materials';
 import { TipProvider } from '../src/ui/primitives';
 import { changeControl, closeActionConfig, openActionConfig } from './ui-helpers';
 
+const appMenu = (title: string) => screen.getByRole('button', { name: `${title}，当前应用菜单` });
+
 const application = (): ApplicationSchema => ({
   schemaVersion: '0.1.0',
   id: 'page-management-ui',
@@ -279,7 +281,7 @@ describe('page management authoring UI', () => {
     );
     window.history.replaceState({}, '', '/editor/page/a');
     render(<App saveDelayMs={1} />);
-    fireEvent.click(screen.getByRole('button', { name: '当前应用菜单' }));
+    fireEvent.click(appMenu('页面管理界面验收'));
     fireEvent.click(await screen.findByRole('menuitem', { name: '应用设置' }));
     await waitFor(() => expect(window.location.pathname).toBe('/editor/application'));
     expect(screen.getByRole('heading', { name: '应用设置' })).toBeTruthy();
@@ -308,7 +310,7 @@ describe('page management authoring UI', () => {
     );
     window.history.replaceState({}, '', '/editor/page/a');
     render(<App saveDelayMs={1} />);
-    fireEvent.click(screen.getByRole('button', { name: '当前应用菜单' }));
+    fireEvent.click(appMenu('页面管理界面验收'));
     fireEvent.click(await screen.findByRole('menuitem', { name: '应用设置' }));
     changeControl(screen.getByLabelText('应用 ID'), 'renamed-page-app');
     fireEvent.click(screen.getByRole('button', { name: '修改 ID' }));
@@ -330,7 +332,7 @@ describe('page management authoring UI', () => {
     );
     window.history.replaceState({}, '', '/editor/page/a');
     render(<App saveDelayMs={1} />);
-    fireEvent.click(screen.getByRole('button', { name: '当前应用菜单' }));
+    fireEvent.click(appMenu('页面管理界面验收'));
     fireEvent.click(await screen.findByRole('menuitem', { name: '应用设置' }));
     fireEvent.click(await screen.findByRole('button', { name: '新建方法' }));
     changeControl(screen.getByLabelText('方法名称'), '整理名称');
@@ -895,11 +897,15 @@ describe('page management authoring UI', () => {
       pages: [{ id: 'home', title: '首页', children: [] }],
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '当前应用菜单' }));
+    const blankAppMenu = appMenu('新建应用');
+    expect(blankAppMenu.textContent).toBe('新建应用');
+    fireEvent.click(blankAppMenu);
     fireEvent.click(await screen.findByRole('menuitem', { name: '切换应用' }));
     await waitFor(() => expect(window.location.pathname).toBe('/editor/apps'));
     fireEvent.click(await screen.findByRole('button', { name: '打开应用' }));
     await waitFor(() => expect(window.location.pathname).toBe('/editor/page/a'));
+    expect(appMenu('页面管理界面验收').textContent).toBe('页面管理界面验收');
+    expect(screen.queryByRole('button', { name: '新建应用，当前应用菜单' })).toBeNull();
     expect(screen.getByRole('combobox', { name: '切换页面' }).getAttribute('data-value')).toBe('a');
   });
 
@@ -954,17 +960,17 @@ describe('page management authoring UI', () => {
     localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ storageVersion: 1, schema: application() }));
     window.history.replaceState({}, '', '/editor/page/a');
     render(<App />);
-    const activeTitle = () => screen.getByRole('button', { name: '当前应用菜单' }).textContent;
-    expect(activeTitle()).toBe('页面管理界面验收');
-    fireEvent.click(screen.getByRole('button', { name: '当前应用菜单' }));
+    const originalMenu = appMenu('页面管理界面验收');
+    expect(originalMenu.textContent).toBe('页面管理界面验收');
+    fireEvent.click(originalMenu);
     fireEvent.click(await screen.findByRole('menuitem', { name: '切换应用' }));
     fireEvent.click(screen.getByRole('button', { name: '新建空白应用' }));
-    expect(activeTitle()).toBe('新建应用');
+    expect(appMenu('新建应用').textContent).toBe('新建应用');
     window.history.go(-2);
-    await waitFor(() => expect(activeTitle()).toBe('页面管理界面验收'));
+    await waitFor(() => expect(appMenu('页面管理界面验收').textContent).toBe('页面管理界面验收'));
     expect(window.location.pathname).toBe('/editor/page/a');
     window.history.go(2);
-    await waitFor(() => expect(activeTitle()).toBe('新建应用'));
+    await waitFor(() => expect(appMenu('新建应用').textContent).toBe('新建应用'));
     expect(window.location.pathname).toBe('/editor/page/home');
   });
 
@@ -982,7 +988,7 @@ describe('page management authoring UI', () => {
       if (writeKey === key) throw new DOMException('存储已满', 'QuotaExceededError');
       setItem.call(this, writeKey, value);
     });
-    fireEvent.click(screen.getByRole('button', { name: '当前应用菜单' }));
+    fireEvent.click(appMenu(schema.title));
     if (operation === 'switch') {
       fireEvent.click(await screen.findByRole('menuitem', { name: '切换应用' }));
       expect(window.location.pathname).toBe('/editor/page/a');
@@ -1068,7 +1074,7 @@ describe('page management authoring UI', () => {
     );
     window.history.replaceState({}, '', '/editor/page/a');
     render(<App saveDelayMs={1} />);
-    fireEvent.click(screen.getByRole('button', { name: '当前应用菜单' }));
+    fireEvent.click(appMenu('页面管理界面验收'));
     fireEvent.click(await screen.findByRole('menuitem', { name: '切换应用' }));
     const original = (await screen.findByText('页面管理界面验收')).closest('article')!;
     fireEvent.click(within(original).getByRole('button', { name: '复制' }));
@@ -1083,7 +1089,7 @@ describe('page management authoring UI', () => {
       '页面管理界面验收 副本',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '当前应用菜单' }));
+    fireEvent.click(appMenu('页面管理界面验收 副本'));
     fireEvent.click(await screen.findByRole('menuitem', { name: '切换应用' }));
     const duplicate = (await screen.findByText('页面管理界面验收 副本')).closest('article')!;
     fireEvent.click(within(duplicate).getByRole('button', { name: '删除' }));

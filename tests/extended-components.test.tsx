@@ -24,7 +24,7 @@ import { SliderMaterial } from '../src/materials/slider';
 import { ColorPickerMaterial } from '../src/materials/color-picker';
 import { CascaderMaterial } from '../src/materials/cascader';
 import { UploadMaterial, readFiles } from '../src/materials/upload';
-import { RichTextMaterial } from '../src/materials/rich-text';
+import { RichTextMaterial } from '../src/materials/rich-text-material';
 import { DateMaterial } from '../src/materials/temporal';
 import { FieldArrayMaterial } from '../src/materials/field-array';
 import { TableMaterial, safeHref, ImageMaterial, DataStatus } from '../src/materials/data';
@@ -142,13 +142,32 @@ describe('rate material', () => {
         />
       );
     }
-    render(<Demo />);
-    fireEvent.click(screen.getByRole('button', { name: '3 分' }));
+    const { container } = render(<Demo />);
+    const visuals = [...container.querySelectorAll('.material-rate-visual')];
+    const fills = () => visuals.map((layer) => !!layer.querySelector('svg.material-rate-fill'));
+    const full = screen.getByRole('button', { name: '3 分' });
+    const half = screen.getByRole('button', { name: '3.5 分' });
+    expect(visuals).toHaveLength(5);
+    expect(
+      visuals.every((layer) =>
+        layer.matches('[aria-hidden="true"]') && layer.querySelectorAll('svg').length === 1,
+      ),
+    ).toBe(true);
+    expect(fills()).toEqual([false, false, false, false, false]);
+    fireEvent.click(full);
     expect(changed).toHaveBeenLastCalledWith(3);
     expect(screen.getByText('3/5')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '3.5 分' }));
+    expect(full.getAttribute('aria-pressed')).toBe('true');
+    expect(fills()).toEqual([true, true, true, false, false]);
+    fireEvent.click(half);
     expect(changed).toHaveBeenLastCalledWith(3.5);
     expect(screen.getByText('3.5/5')).toBeTruthy();
+    expect(half.getAttribute('aria-pressed')).toBe('true');
+    expect(full.getAttribute('aria-pressed')).toBe('false');
+    expect(fills()).toEqual([true, true, true, true, false]);
+    expect(visuals.map((layer) => layer.parentElement?.classList.contains('is-half'))).toEqual([
+      false, false, false, true, false,
+    ]);
   });
   it('honors count and disabled state', () => {
     render(<RateMaterial label="评分" value={2} count={3} disabled showGrade />);
@@ -156,6 +175,34 @@ describe('rate material', () => {
     expect(
       screen.getAllByRole('button').every((button) => (button as HTMLButtonElement).disabled),
     ).toBe(true);
+  });
+  it.each(['disabled', 'readOnly'] as const)('keeps both hit targets inert when %s', (flag) => {
+    const changed = vi.fn();
+    render(
+      <RateMaterial
+        label="评分"
+        value={1.5}
+        count={2}
+        allowHalf
+        allowClear
+        showGrade
+        disabled={flag === 'disabled'}
+        readOnly={flag === 'readOnly'}
+        onValueChange={changed}
+      />,
+    );
+    const half = screen.getByRole('button', { name: '1.5 分' });
+    const full = screen.getByRole('button', { name: '2 分' });
+    expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
+      '0.5 分', '1 分', '1.5 分', '2 分',
+    ]);
+    expect(half.hasAttribute('disabled')).toBe(true);
+    expect(full.hasAttribute('disabled')).toBe(true);
+    expect(half.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(half);
+    fireEvent.click(full);
+    expect(changed).not.toHaveBeenCalled();
+    expect(screen.getByText('1.5/2')).toBeTruthy();
   });
   it('clears the current rating when allowClear is on', () => {
     const changed = vi.fn();
@@ -165,6 +212,7 @@ describe('rate material', () => {
         <RateMaterial
           label="评分"
           value={value}
+          allowHalf
           allowClear
           onValueChange={(next) => {
             changed(next);
@@ -178,6 +226,12 @@ describe('rate material', () => {
     expect(changed).toHaveBeenLastCalledWith(0);
     fireEvent.click(screen.getByRole('button', { name: '3 分' }));
     expect(changed).toHaveBeenLastCalledWith(3);
+    const half = screen.getByRole('button', { name: '2.5 分' });
+    fireEvent.click(half);
+    expect(changed).toHaveBeenLastCalledWith(2.5);
+    fireEvent.click(half);
+    expect(changed).toHaveBeenLastCalledWith(0);
+    expect(half.getAttribute('aria-pressed')).toBe('false');
   });
 });
 
@@ -317,14 +371,14 @@ describe('rich text material', () => {
   it('renders initial HTML and accepts external value changes without publishing edits', async () => {
     const changed = vi.fn();
     const view = render(<RichTextMaterial label="正文" value="<p>hello</p>" onValueChange={changed} />);
-    expect(screen.getByRole('textbox', { name: '正文' }).textContent).toBe('hello');
+    expect((await screen.findByRole('textbox', { name: '正文' })).textContent).toBe('hello');
     view.rerender(<RichTextMaterial label="正文" value="<p>world</p>" onValueChange={changed} />);
     await waitFor(() => expect(screen.getByRole('textbox', { name: '正文' }).textContent).toBe('world'));
     expect(changed).not.toHaveBeenCalled();
   });
-  it('exposes format tools and honors disabled', () => {
+  it('exposes format tools and honors disabled', async () => {
     render(<RichTextMaterial label="正文" value="" disabled />);
-    expect(screen.getByRole('button', { name: '粗体' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '粗体' })).toBeTruthy();
     expect((screen.getByRole('button', { name: '粗体' }) as HTMLButtonElement).disabled).toBe(true);
     const editor = screen.getByRole('textbox', { name: '正文' });
     expect(editor.getAttribute('contenteditable')).toBe('false');

@@ -58,7 +58,7 @@ import {
   type ProjectStorageAdapter,
   type ProjectStorageSnapshot,
 } from '../packages/editor/project-storage';
-import { ProjectMenu } from './editor/ProjectMenu';
+import { ProjectMenu, RemoteDraftSaveNotice } from './editor/ProjectMenu';
 import { MobilePreviewDialog } from './editor/MobilePreviewDialog';
 import {
   ApplicationDirectory,
@@ -81,9 +81,32 @@ import {
 } from './editor/router';
 import { PageManagementHome } from './editor/PageManagementHome';
 import { ApplicationSettingsHome } from './editor/ApplicationSettingsHome';
-import { ApplicationRuntimeHost } from './ApplicationRuntimeHost';
+import {
+  ApplicationRuntimeHost,
+  PublishedRuntimeHost,
+} from './ApplicationRuntimeHost';
 import { applicationRoutePath } from '../packages/runtime/router';
 import { applicationIdFromLocation } from '../packages/runtime/router';
+import { resolveRoute, workspaceState, isPublishedWorkbench, type WorkspaceState } from './router';
+import { LoginPage } from './ui/LoginPage';
+import { createReleaseApi, defaultBundleLoader } from './api/release';
+import { createAppApi } from './api/app';
+import { createPublishWorkflow } from './api/publish';
+import { AppIdentityStore } from './api/app-identity';
+import {
+  createServerDraftRemote,
+  importKeyFor,
+  serverDraftEnabled,
+} from './api/server-draft';
+import { DraftRemoteDialogs } from './editor/DraftConflictDialog';
+
+/** 稳定引用，避免每次渲染重建 loader 触发 PublishedRuntimeHost 反复加载。 */
+const publishedBundleLoader = async (appKey: string) => {
+  const appId = new AppIdentityStore().resolve(appKey);
+  return defaultBundleLoader()(appId);
+};
+const publishApi = createReleaseApi();
+const publishWorkflow = createPublishWorkflow(publishApi);
 import { compileApplication } from '../packages/runtime/engine';
 import { ApplicationDirectoryHome } from './editor/ApplicationDirectoryHome';
 import { Menu } from '@base-ui/react/menu';
@@ -590,6 +613,8 @@ function Workbench({
   onManageApplication,
   onOpenMethods,
   onRunApplication,
+  onPublishApplication,
+  onSaveRemoteDraft,
   onManageApplications,
   methodReferenceRequest,
   onMethodReferenceHandled,
@@ -599,6 +624,8 @@ function Workbench({
   onManageApplication: () => void;
   onOpenMethods: OpenApplicationMethods;
   onRunApplication: () => void;
+  onPublishApplication: () => Promise<{ message: string; url: string }>;
+  onSaveRemoteDraft?: () => Promise<void>;
   onManageApplications?: () => void;
   methodReferenceRequest: MethodReferenceRequest | null;
   onMethodReferenceHandled: () => void;
@@ -686,6 +713,19 @@ function Workbench({
   const [reset, setReset] = useState(0),
     [mode, setMode] = useState<CanvasMode>('edit');
   const [runtime, setRuntime] = useState<PageRuntime | null>(null);
+  const [publishFeedback, setPublishFeedback] = useState<{ message: string; url: string } | null>(null);
+  const [publishBusy, setPublishBusy] = useState(false);
+  const [remoteSave, setRemoteSave] = useState<{ busy: boolean; error?: string } | null>(null);
+  const saveRemoteDraft = onSaveRemoteDraft && (async () => {
+    if (remoteSave?.busy) return;
+    setRemoteSave({ busy: true });
+    try {
+      await onSaveRemoteDraft();
+      setRemoteSave({ busy: false });
+    } catch (reason) {
+      setRemoteSave({ busy: false, error: reason instanceof Error ? reason.message : String(reason) });
+    }
+  });
   const [canvasStage] = useState(() => new CanvasStage());
   const staged =
     import.meta.env.MODE === 'canvas-stage' && !plan.pages.get(pageId)!.schema.code?.enabled;
@@ -1078,7 +1118,7 @@ function Workbench({
             <Menu.Root>
               <Menu.Trigger
                 className="app-context-button ui-button ui-button-ghost"
-                aria-label="当前应用菜单"
+                aria-label={`${plan.schema.title}，当前应用菜单`}
               >
                 <strong>{plan.schema.title}</strong>
                 <ChevronDown size={12} aria-hidden="true" />
@@ -1096,6 +1136,21 @@ function Workbench({
                     </Menu.Item>
                     <Menu.Item className="ui-menu-item" onClick={onRunApplication}>
                       运行当前应用
+                    </Menu.Item>
+                    <Menu.Item
+                      className="ui-menu-item"
+                      disabled={publishBusy}
+                      onClick={() => {
+                        if (publishBusy) return;
+                        setPublishBusy(true);
+                        setPublishFeedback(null);
+                        void onPublishApplication()
+                          .then(setPublishFeedback)
+                          .catch(() => {})
+                          .finally(() => setPublishBusy(false));
+                      }}
+                    >
+                      {publishBusy ? '发布中…' : '发布应用'}
                     </Menu.Item>
                   </Menu.Popup>
                 </Menu.Positioner>
@@ -1117,7 +1172,12 @@ function Workbench({
           />
           <nav className="app-header-actions" aria-label="应用操作">
             <MobilePreviewDialog application={plan.schema} pageId={pageId} />
-            <ProjectMenu project={project} snapshot={projectSnapshot} />
+            <ProjectMenu
+              project={project}
+              snapshot={projectSnapshot}
+              onSaveRemoteDraft={saveRemoteDraft}
+              remoteSaveBusy={remoteSave?.busy}
+            />
             <div className="canvas-mode" role="group" aria-label="画布模式">
               <Button
                 aria-label="编辑模式"
@@ -1155,6 +1215,14 @@ function Workbench({
             </Tip>
           </nav>
         </header>
+        {onSaveRemoteDraft && (
+          <RemoteDraftSaveNotice remote={projectSnapshot.remote} attempt={remoteSave} />
+        )}
+        {publishFeedback && (
+          <div className="project-storage-notice" role="status">
+            {publishFeedback.message} <a href={publishFeedback.url}>打开工作台</a>
+          </div>
+        )}
         {projectSnapshot.error && (
           <div className="project-storage-notice" role="alert">
             {projectSnapshot.error}。
@@ -1432,6 +1500,8 @@ function RoutedWorkspace({
   onDeleteApplication,
   onRenameApplicationId,
   onEditApplication,
+  onPublishApplication,
+  onSaveRemoteDraft,
 }: {
   project: ProjectStorage;
   projectSnapshot: ProjectStorageSnapshot;
@@ -1440,6 +1510,8 @@ function RoutedWorkspace({
   onDeleteApplication?: (appId: string, replacementAppId?: string) => void;
   onRenameApplicationId?: (nextId: string) => void;
   onEditApplication?: (appId: string, pageId: string) => void;
+  onPublishApplication: () => Promise<{ message: string; url: string }>;
+  onSaveRemoteDraft?: () => Promise<void>;
 }) {
   const [applicationDialog, setApplicationDialog] = useState<'settings' | 'methods' | null>(null);
   const [directMethod, setDirectMethod] = useState<{
@@ -1452,7 +1524,14 @@ function RoutedWorkspace({
   const [methodReferenceRequest, setMethodReferenceRequest] =
     useState<MethodReferenceRequest | null>(null);
   const activePlan = projectSnapshot.document.getSnapshot().plan;
-  const [runtimeAppId, setRuntimeAppId] = useState(() => applicationIdFromLocation(window.location));
+  // 路由判定统一走唯一路由层；未知/旧路径仍落回编辑器外壳，保持现有 UI 与交互不变。
+  const [match, setMatch] = useState(() => resolveRoute(window.location));
+  const route: WorkspaceState = workspaceState(match);
+  const publishedAppKey = isPublishedWorkbench(match) ? match.params['appId'] : undefined;
+  const runtimeAppId =
+    route === 'runtime' && !publishedAppKey
+      ? (match.params['appId'] ?? applicationIdFromLocation(window.location))
+      : undefined;
   const runtimePlan = useMemo(() => {
     if (!directory || !runtimeAppId || runtimeAppId === activePlan.schema.id) return activePlan;
     try {
@@ -1461,44 +1540,21 @@ function RoutedWorkspace({
       return activePlan; // The runtime host renders the unknown-application error.
     }
   }, [activePlan, directory, runtimeAppId]);
-  const [route, setRoute] = useState<
-    'runtime' | 'application' | 'pages' | 'applications' | 'editor'
-  >(() =>
-    window.location.pathname === '/' || window.location.pathname === editorApplicationsPath()
-      ? 'applications'
-      : window.location.pathname === '/apps' || window.location.pathname.startsWith('/apps/')
-        ? 'runtime'
-        : isEditorApplicationLocation(window.location)
-          ? 'application'
-          : isEditorPagesLocation(window.location)
-            ? 'pages'
-            : 'editor',
-  );
   useEffect(() => {
     const update = () => {
       pendingReference.current = null;
       setApplicationDialog(null);
       setDirectMethod(null);
-      setRuntimeAppId(applicationIdFromLocation(window.location));
-      setRoute(
-        window.location.pathname === '/' || window.location.pathname === editorApplicationsPath()
-          ? 'applications'
-          : window.location.pathname === '/apps' || window.location.pathname.startsWith('/apps/')
-            ? 'runtime'
-            : isEditorApplicationLocation(window.location)
-              ? 'application'
-              : isEditorPagesLocation(window.location)
-                ? 'pages'
-                : 'editor',
-      );
+      setMatch(resolveRoute(window.location));
     };
     window.addEventListener('popstate', update);
     return () => window.removeEventListener('popstate', update);
   }, []);
+  const syncRoute = () => setMatch(resolveRoute(window.location));
   const openApplications = () => {
     if (!project.flush()) return;
     window.history.pushState({}, '', editorApplicationsPath());
-    setRoute('applications');
+    syncRoute();
   };
   const openApplicationSettings = () => {
     methodsTrigger.current = null;
@@ -1508,18 +1564,17 @@ function RoutedWorkspace({
   const openApplicationSettingsRoute = () => {
     writeEditorHistory(editorApplicationPath());
     setApplicationDialog(null);
-    setRoute('application');
+    syncRoute();
   };
   const openApplicationRuntime = () => {
     const schema = projectSnapshot.document.getSnapshot().plan.schema;
     window.history.pushState({}, '', applicationRoutePath(schema.id));
-    setRuntimeAppId(schema.id);
-    setRoute('runtime');
+    syncRoute();
   };
   const backToEditor = () => {
     const pageId = projectSnapshot.document.getSnapshot().selection.pageId;
     writeEditorHistory(editorRoutePath(pageId, 'outline'));
-    setRoute('editor');
+    syncRoute();
   };
   const openMethodReference = (reference: ApplicationMethodReference) => {
     const document = projectSnapshot.document;
@@ -1530,11 +1585,26 @@ function RoutedWorkspace({
     } else {
       writeEditorRoute(reference.pageId, reference.owner ? 'outline' : ('logic' as EditorPanelId));
       setMethodReferenceRequest(request);
-      setRoute('editor');
+      syncRoute();
     }
   };
+  if (route === 'login') return <LoginPage />;
   if (route === 'runtime')
-    return <ApplicationRuntimeHost plan={runtimePlan} onEditApplication={onEditApplication} />;
+    return publishedAppKey ? (
+      <PublishedRuntimeHost
+        appId={publishedAppKey}
+        loader={publishedBundleLoader}
+        onEditApplication={onEditApplication}
+      />
+    ) : (
+      <ApplicationRuntimeHost plan={runtimePlan} onEditApplication={onEditApplication} />
+    );
+  if (route === 'appRoot')
+    return (
+      <main className="application-runtime" role="status">
+        <p>应用 {match.params['appId']} 已就绪。请选择编辑或运行。</p>
+      </main>
+    );
   if (route === 'applications')
     return directory && onSelectApplication && onDeleteApplication ? (
       <ApplicationDirectoryHome
@@ -1601,6 +1671,8 @@ function RoutedWorkspace({
           setApplicationDialog('methods');
         }}
         onRunApplication={openApplicationRuntime}
+        onPublishApplication={onPublishApplication}
+        onSaveRemoteDraft={onSaveRemoteDraft}
         onManageApplications={directory ? openApplications : undefined}
         methodReferenceRequest={methodReferenceRequest}
         onMethodReferenceHandled={() => setMethodReferenceRequest(null)}
@@ -1674,26 +1746,36 @@ export default function App({
   const [activeAppId, setActiveAppId] = useState(
     directory?.activeAppId ?? purchaseManagementExample.id,
   );
-  const project = useMemo(
-    () =>
-      directory
-        ? new ProjectStorage(
-            directory.storageAdapterFor(activeAppId),
-            registry,
-            activeAppId === purchaseManagementExample.id
-              ? purchaseManagementExample
-              : emptyApplicationSchema(activeAppId, '新建应用'),
-            {
-              debounceMs: saveDelayMs,
-              storageKey: applicationProjectStorageKey(activeAppId),
-              resetToEmpty: activeAppId !== purchaseManagementExample.id,
-            },
-          )
-        : new ProjectStorage(storageAdapter, registry, purchaseManagementExample, {
-            debounceMs: saveDelayMs,
-          }),
-    [directory, activeAppId, saveDelayMs, storageAdapter],
-  );
+  const [identityStore] = useState(() => new AppIdentityStore());
+  const project = useMemo(() => {
+    const remote = serverDraftEnabled() && identityStore.get(activeAppId) ? createServerDraftRemote() : undefined;
+    const remoteAppId = remote ? identityStore.resolve(activeAppId) : undefined;
+    if (directory)
+      return new ProjectStorage(
+        directory.storageAdapterFor(activeAppId),
+        registry,
+        activeAppId === purchaseManagementExample.id
+          ? purchaseManagementExample
+          : emptyApplicationSchema(activeAppId, '新建应用'),
+        {
+          debounceMs: saveDelayMs,
+          storageKey: applicationProjectStorageKey(activeAppId),
+          resetToEmpty: activeAppId !== purchaseManagementExample.id,
+          remote,
+          appId: remote ? remoteAppId : undefined,
+        },
+      );
+    return new ProjectStorage(storageAdapter, registry, purchaseManagementExample, {
+      debounceMs: saveDelayMs,
+      remote,
+      appId: remote ? remoteAppId : undefined,
+    });
+  }, [directory, activeAppId, identityStore, saveDelayMs, storageAdapter]);
+  // 服务端身份只从本地保存的 appKey→UUID 映射恢复；缺失时不得请求 Draft。
+  useEffect(() => {
+    if (!serverDraftEnabled() || !identityStore.get(activeAppId)) return;
+    void project.hydrateFromRemote(importKeyFor(activeAppId), { promptImport: true });
+  }, [project, activeAppId, identityStore]);
   useLayoutEffect(() => {
     if (!directory) return;
     const isEditorEntry = () =>
@@ -1729,12 +1811,108 @@ export default function App({
     return () => window.removeEventListener('popstate', restore, true);
   }, [activeAppId, directory, project]);
   const [navigationError, setNavigationError] = useState<string | null>(null);
+  const remoteSetup = useRef(new WeakMap<ProjectStorage, Promise<{ appId: string; attached: boolean | null }>>());
+  const ensureRemoteDraft = async () => {
+    const pending = remoteSetup.current.get(project);
+    if (pending) return pending;
+    const setup = (async () => {
+      const existing = identityStore.get(activeAppId);
+      if (existing && project.getRemoteAppId() === existing.appId)
+        return { appId: existing.appId, attached: null };
+      if (project.getSnapshot().protected) throw new Error('请先恢复受保护的本地项目。');
+
+      let appId = existing?.appId;
+      if (!appId) {
+        const { title } = project.getSnapshot().document.getSnapshot().plan.schema;
+        const created = await createAppApi().create({ appKey: activeAppId, title });
+        if (created.data.appKey !== activeAppId)
+          throw new Error('服务端返回的 appKey 与当前应用不一致。');
+        identityStore.remember({ ...created.data });
+        appId = created.data.appId;
+      }
+      const attached = await project.attachRemote(
+        createServerDraftRemote(), appId, importKeyFor(activeAppId),
+      );
+      return { appId, attached };
+    })();
+    remoteSetup.current.set(project, setup);
+    try {
+      return await setup;
+    } finally {
+      remoteSetup.current.delete(project);
+    }
+  };
+  const saveRemoteDraft = async () => {
+    if (project.getSnapshot().protected) throw new Error('请先恢复受保护的本地项目。');
+    const { attached } = await ensureRemoteDraft();
+    let { remote } = project.getSnapshot();
+    if (remote.status === 'import-pending' || remote.status === 'conflict') return;
+    if (attached === null && remote.version !== null) {
+      const saved = await project.saveRemote();
+      remote = project.getSnapshot().remote;
+      if (saved || remote.status === 'conflict') return;
+    } else if (attached === null && remote.version === null) {
+      // Retry after a skipped or failed import without assuming a first version exists.
+      const loaded = await project.hydrateFromRemote(importKeyFor(activeAppId), { retryImport: true });
+      remote = project.getSnapshot().remote;
+      if (loaded || remote.status === 'import-pending' || remote.status === 'conflict') return;
+    } else if (attached) {
+      return;
+    }
+    throw new Error(remote.error ?? '服务端尚未确认保存，请重试。');
+  };
+  const publishApplication = async () => {
+    if (!serverDraftEnabled()) throw new Error('服务端发布未启用，请先配置 VITE_DIMLU_SERVER_DRAFT=1。');
+    const { appId, attached } = await ensureRemoteDraft();
+    const { remote } = project.getSnapshot();
+    if (remote.status === 'import-pending')
+      throw new Error('服务端草稿尚未导入。请先确认上传本地草稿，再重新发布。');
+    if (attached === false)
+      throw new Error(remote.error ?? '服务端草稿尚未就绪，发布已阻止。');
+    if (remote.status !== 'saved') {
+      const saved = await project.saveRemote();
+      if (!saved) throw new Error(project.getSnapshot().remote.error ?? '服务端草稿保存未完成，发布已阻止。');
+    }
+    const result = await publishWorkflow(project, appId);
+    return {
+      message: `${result.releaseId} 已发布。`,
+      url: `/${encodeURIComponent(activeAppId)}/workbench`,
+    };
+  };
+  const publishApplicationWithFeedback = async () => {
+    try {
+      return await publishApplication();
+    } catch (reason) {
+      setNavigationError(reason instanceof Error ? reason.message : String(reason));
+      throw reason;
+    }
+  };
   const selectApplication = (appId: string) => {
     if (!directory) return;
     if (appId !== activeAppId) requireSavedProject(project);
     directory.setActive(appId);
     setActiveAppId(appId);
     writeEditorHistory('/editor', false, appId);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+  /** 冲突三选一之「另存为新应用」：把当前内存草稿复制成一个新 app，不覆盖服务端。 */
+  const saveDraftAsNewApplication = () => {
+    if (!directory) return;
+    const current = project.getSnapshot().document.getSnapshot().plan.schema;
+    const schema = structuredClone(current);
+    const base = `${current.id || 'application'}-copy`;
+    let nextId = base;
+    for (
+      let index = 1;
+      directory.getApplications().some((entry) => entry.id === nextId);
+      index++
+    )
+      nextId = `${base}-${index}`;
+    schema.id = nextId;
+    schema.title = `${current.title} 副本`;
+    const createdId = directory.addApplication(schema);
+    writeEditorHistory(editorApplicationsPath(), false, createdId);
+    setActiveAppId(createdId);
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
   const editApplication = (appId: string, pageId: string) => {
@@ -1804,7 +1982,17 @@ export default function App({
           onDeleteApplication={directory ? deleteApplication : undefined}
           onRenameApplicationId={directory ? renameApplicationId : undefined}
           onEditApplication={directory ? editApplication : undefined}
+          onPublishApplication={publishApplicationWithFeedback}
+          onSaveRemoteDraft={serverDraftEnabled() ? saveRemoteDraft : undefined}
         />
+        {serverDraftEnabled() && (
+          <DraftRemoteDialogs
+            project={project}
+            importKey={importKeyFor(activeAppId)}
+            onNewApp={directory ? saveDraftAsNewApplication : undefined}
+            onImportResolved={() => setNavigationError(null)}
+          />
+        )}
       </EditorSessionProvider>
     </TipProvider>
   );

@@ -5,7 +5,7 @@ import { SliderMaterial, sliderContracts } from './slider';
 import { ColorPickerMaterial, colorPickerContracts } from './color-picker';
 import { CascaderMaterial, cascaderContracts } from './cascader';
 import { UploadMaterial, uploadContracts } from './upload';
-import { RichTextMaterial, RichTextDisplayMaterial, richTextContracts } from './rich-text';
+import { RichTextMaterial, RichTextDisplayMaterial, richTextContracts } from './rich-text-material';
 import {
   LayoutMaterial,
   FormMaterial,

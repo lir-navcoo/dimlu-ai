@@ -62,23 +62,10 @@ import { BaseIndentPlugin } from '@platejs/indent';
 import { ListPlugin, useListToolbarButton, useListToolbarButtonState } from '@platejs/list/react';
 import { BaseListPlugin } from '@platejs/list';
 import { useMarkToolbarButton, useMarkToolbarButtonState } from '@platejs/utils/react';
-import {
-  FieldFrame,
-  useMaterialValue,
-  boolProp,
-  requiredText,
-  textProp,
-  type Contracts,
-  type FieldPresentation,
-} from './shared';
+import { FieldFrame, HiddenFieldValue } from './shared';
 import { textStyle } from './style';
-import { RichTextView, normalizeLegacyListHtml, safeUrl } from './rich-text-view';
-
-export interface RichTextMaterialProps extends FieldPresentation {
-  value: string;
-  onValueChange?: (value: string) => void;
-  placeholder?: string;
-}
+import { normalizeLegacyListHtml, safeUrl } from './rich-text-view';
+import type { RichTextMaterialProps } from './rich-text-material';
 
 function H1Element(props: PlateElementProps) {
   return <PlateElement as="h1" {...props} />;
@@ -465,14 +452,13 @@ function RichTextToolbar({ disabled, label }: { disabled: boolean; label: string
   );
 }
 
-export function RichTextMaterial({
-  value,
-  onValueChange,
+export function RichTextEditor({
+  value: html,
+  onValueChange: change,
   placeholder = '请输入内容',
   ...field
-}: RichTextMaterialProps) {
-  const [html, change] = useMaterialValue(value, onValueChange);
-  const readOnly = !!field.disabled || !!field.readOnly;
+}: RichTextMaterialProps & { onValueChange: (value: string) => void }) {
+  const readOnly = !!field.disabled;
   const initialValue = html ? normalizeLegacyListHtml(html) : undefined;
   const editor = usePlateEditor({ plugins: editorPlugins, value: initialValue });
   const lastHtml = useRef(html);
@@ -500,84 +486,30 @@ export function RichTextMaterial({
 
   return (
     <FieldFrame {...field}>
-      {(a11y) =>
-        field.readOnly ? (
-          <div className="plate-rich-text plate-rich-text-static" style={textStyle(field.style)}>
-            <RichTextView html={html ?? ''} />
+      {(a11y) => (
+        <Plate
+          editor={editor}
+          onValueChange={({ value: next }) => publish(next)}
+          readOnly={readOnly}
+        >
+          <div className="plate-rich-text" style={textStyle(field.style)}>
+            <label className="sr-only" id={`${a11y.id}-editor-label`}>
+              {field.label}
+            </label>
+            <PlateContent
+              {...a11y}
+              className="plate-rich-text-editor"
+              role="textbox"
+              aria-multiline="true"
+              aria-labelledby={`${a11y.id}-editor-label`}
+              disabled={field.disabled}
+              placeholder={placeholder}
+              readOnly={readOnly}
+            />
+            <HiddenFieldValue name={field.name} value={html ?? ''} />
           </div>
-        ) : (
-          <Plate
-            editor={editor}
-            onValueChange={({ value: next }) => publish(next)}
-            readOnly={readOnly}
-          >
-            <div className="plate-rich-text" style={textStyle(field.style)}>
-              <PlateContent
-                {...a11y}
-                className="plate-rich-text-editor"
-                role="textbox"
-                aria-multiline="true"
-                disabled={field.disabled}
-                placeholder={placeholder}
-                readOnly={readOnly}
-              />
-              <input
-                type="hidden"
-                name={field.name}
-                value={html ?? ''}
-                readOnly
-                aria-hidden="true"
-              />
-            </div>
-          </Plate>
-        )
-      }
-    </FieldFrame>
-  );
-}
-
-export function RichTextDisplayMaterial({ value, ...field }: RichTextMaterialProps) {
-  return (
-    <FieldFrame {...field}>
-      {() => (
-        <div className="plate-rich-text plate-rich-text-static" style={textStyle(field.style)}>
-          <RichTextView html={value ?? ''} />
-        </div>
+        </Plate>
       )}
     </FieldFrame>
   );
 }
-
-export const richTextContracts: Contracts = {
-  'ui.richTextDisplay': {
-    version: '1.0.0',
-    props: {
-      label: requiredText,
-      value: { ...textProp, required: true },
-      hint: textProp,
-    },
-    events: ['onClick'],
-    validateProps: (props) =>
-      props.value !== undefined && typeof props.value !== 'string'
-        ? ['value 必须为 HTML 文本']
-        : [],
-  },
-  'ui.richText': {
-    version: '1.0.0',
-    field: { type: 'string', valueProp: 'value', changeEvent: 'onValueChange' },
-    props: {
-      label: requiredText,
-      value: { ...textProp, required: true },
-      placeholder: textProp,
-      hint: textProp,
-      disabled: boolProp,
-      readOnly: boolProp,
-      required: boolProp,
-    },
-    events: ['onValueChange', 'onBlur', 'onClick'],
-    validateProps: (props) =>
-      props.value !== undefined && typeof props.value !== 'string'
-        ? ['value 必须为 HTML 文本']
-        : [],
-  },
-};

@@ -17,7 +17,7 @@ import { errorText } from './errors';
 import { SelectOptionsEditor } from './SelectOptionsEditor';
 import { TableColumnsEditor } from './TableColumnsEditor';
 import { CodeEditor } from '../ui/CodeEditor';
-import { RichTextMaterial } from '../materials/rich-text';
+import { RichTextMaterial } from '../materials/rich-text-material';
 
 /** Literal-only authoring contract. onChange is validated by the document command. */
 export interface ReactSetterProps {
@@ -128,8 +128,12 @@ function ColorSetter(props: ReactSetterProps) {
         value={hex}
         onChange={(event) => change(event.target.value)}
       />
+      <label className="sr-only" htmlFor={props.id}>
+        {props.label} 色值
+      </label>
       <Input
         id={props.id}
+        aria-label={`${props.label} 色值`}
         value={value}
         placeholder="如 #1e293b 或 red"
         onChange={(event) => change(event.target.value)}

@@ -139,11 +139,13 @@ describe('field binding panel', () => {
     selectName();
     change('绑定字段', binding('name'));
     fireEvent.click(screen.getByRole('button', { name: '编辑字段设置' }));
-    change('显示条件取值方式', 'expression');
-    change('显示条件', "forms.model.values.name === ''");
-    change('禁用条件取值方式', 'stateRef');
-    change('禁用条件页面状态', 'enabled');
-    fireEvent.click(screen.getByRole('button', { name: '保存字段设置' }));
+    const fieldSettings = () => within(screen.getByRole('dialog', { name: '字段设置' }));
+    const initialSettings = fieldSettings();
+    changeControl(initialSettings.getByLabelText('显示条件取值方式'), 'expression');
+    changeControl(initialSettings.getByLabelText('显示条件'), "forms.model.values.name === ''");
+    changeControl(initialSettings.getByLabelText('禁用条件取值方式'), 'stateRef');
+    changeControl(initialSettings.getByLabelText('禁用条件页面状态'), 'enabled');
+    fireEvent.click(initialSettings.getByRole('button', { name: '保存字段设置' }));
     expect(screen.queryByRole('dialog')).toBeNull();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
@@ -164,27 +166,31 @@ describe('field binding panel', () => {
     fireEvent.click(screen.getByRole('button', { name: '编辑模式' }));
     selectName();
     fireEvent.click(screen.getByRole('button', { name: '编辑字段设置' }));
-    expect((screen.getByLabelText('显示条件') as HTMLTextAreaElement).value).toBe(
+    const reopenedSettings = fieldSettings();
+    expect((reopenedSettings.getByLabelText('显示条件') as HTMLTextAreaElement).value).toBe(
       field.when.source,
     );
-    expect(screen.getByLabelText('禁用条件页面状态').getAttribute('data-value')).toBe('enabled');
-    change('显示条件', 'scope.row.visible');
-    change('禁用条件取值方式', 'unset');
-    fireEvent.click(screen.getByRole('button', { name: '保存字段设置' }));
+    expect(reopenedSettings.getByLabelText('禁用条件页面状态').getAttribute('data-value')).toBe(
+      'enabled',
+    );
+    changeControl(reopenedSettings.getByLabelText('显示条件'), 'scope.row.visible');
+    changeControl(reopenedSettings.getByLabelText('禁用条件取值方式'), 'unset');
+    fireEvent.click(reopenedSettings.getByRole('button', { name: '保存字段设置' }));
     expect(screen.getByRole('alert').textContent).toContain('字段条件不能读取循环或插槽作用域');
     expect(screen.getByRole('dialog')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '关闭字段设置' }));
+    fireEvent.click(reopenedSettings.getByRole('button', { name: '关闭字段设置' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
     expect(readField()).toEqual(field);
 
     fireEvent.click(screen.getByRole('tab', { name: '数据' }));
     fireEvent.click(screen.getByRole('tab', { name: '表单模型' }));
     fireEvent.click(screen.getByRole('button', { name: '编辑字段 model/name' }));
-    change('显示条件取值方式', 'literal');
+    const modelSettings = fieldSettings();
+    changeControl(modelSettings.getByLabelText('显示条件取值方式'), 'literal');
     expect(
-      screen.getByRole('checkbox', { name: '显示条件固定值' }).getAttribute('aria-checked'),
+      modelSettings.getByRole('checkbox', { name: '显示条件固定值' }).getAttribute('aria-checked'),
     ).toBe('false');
-    fireEvent.click(screen.getByRole('button', { name: '保存字段设置' }));
+    fireEvent.click(modelSettings.getByRole('button', { name: '保存字段设置' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
     expect(readField().when).toEqual({ kind: 'literal', value: false });
     expect(readField()).not.toHaveProperty('disabled');

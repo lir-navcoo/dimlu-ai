@@ -1,3 +1,4 @@
+import { Star } from 'lucide-react';
 import {
   FieldFrame,
   useMaterialValue,
@@ -65,6 +66,12 @@ export function RateMaterial({
                   className={`material-rate-star${full ? ' is-full' : half ? ' is-half' : ''}`}
                   key={star}
                 >
+                  <span className="material-rate-visual" aria-hidden="true">
+                    <Star size={24} focusable="false" />
+                    {(full || half) && (
+                      <Star className="material-rate-fill" size={24} focusable="false" />
+                    )}
+                  </span>
                   {allowHalf && (
                     <button
                       type="button"
@@ -75,9 +82,7 @@ export function RateMaterial({
                       onClick={() =>
                         change(allowClear && current === halfValue ? 0 : halfValue)
                       }
-                    >
-                      <span aria-hidden="true">★</span>
-                    </button>
+                    />
                   )}
                   <button
                     type="button"
@@ -88,9 +93,7 @@ export function RateMaterial({
                     onClick={() =>
                       change(allowClear && current === fullValue ? 0 : fullValue)
                     }
-                  >
-                    <span aria-hidden="true">★</span>
-                  </button>
+                  />
                 </span>
               );
             })}

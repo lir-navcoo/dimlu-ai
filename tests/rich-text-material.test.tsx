@@ -1,10 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PlateEditor } from 'platejs/react';
-import { RichTextDisplayMaterial, RichTextMaterial } from '../src/materials/rich-text';
+import { RichTextDisplayMaterial, RichTextMaterial } from '../src/materials/rich-text-material';
 import { extendedCatalog } from '../src/editor/extended-catalog';
 
-const probe = vi.hoisted(() => ({ editor: undefined as PlateEditor | undefined }));
+const probe = vi.hoisted(() => ({ editor: undefined as PlateEditor | undefined, loads: 0 }));
+vi.mock('../src/materials/rich-text', async (importOriginal) => {
+  probe.loads++;
+  return importOriginal<typeof import('../src/materials/rich-text')>();
+});
 vi.mock('platejs/react', async (importOriginal) => {
   const plate = await importOriginal<typeof import('platejs/react')>();
   return {
@@ -20,20 +24,43 @@ vi.mock('platejs/react', async (importOriginal) => {
 afterEach(cleanup);
 
 describe('Plate rich text material', () => {
-  it('renders the Plate editor with formatting tools and keeps the HTML field value', () => {
-    render(<RichTextMaterial label="正文" value="<p>你好 Plate</p>" />);
-    const toolbar = screen.getByRole('toolbar', { name: '富文本格式工具栏' });
+  it('renders static and read-only rich text without loading the editor module', () => {
+    render(
+      <>
+        <RichTextDisplayMaterial label="图文" value="<p>展示内容</p>" />
+        <RichTextMaterial label="只读" value="<p>只读内容</p>" readOnly />
+      </>,
+    );
+    expect(screen.getByText('展示内容')).toBeTruthy();
+    expect(screen.getByText('只读内容')).toBeTruthy();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(probe.loads).toBe(0);
+  });
+
+  it('renders the Plate editor with formatting tools and keeps the HTML field value', async () => {
+    const { container } = render(
+      <form>
+        <RichTextMaterial label="正文" name="body" value="<p>你好 Plate</p>" />
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+    expect(screen.getByRole('status').textContent).toContain('正在加载富文本编辑器');
+    expect(new FormData(form).get('body')).toBe('<p>你好 Plate</p>');
+
+    const toolbar = await screen.findByRole('toolbar', { name: '富文本格式工具栏' });
     const editor = screen.getByRole('textbox', { name: '正文' });
+    expect(probe.loads).toBe(1);
     expect(toolbar).toBeTruthy();
     expect(toolbar.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect((document.querySelector('input[type="hidden"]') as HTMLInputElement).value).toBe(
-      '<p>你好 Plate</p>',
-    );
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(form.querySelector('input[type="hidden"]')?.getAttribute('aria-hidden')).toBe('true');
+    expect(new FormData(form).get('body')).toBe('<p>你好 Plate</p>');
   });
 
   it('publishes text edits as HTML rather than Slate editing markup', async () => {
     const changed = vi.fn();
     render(<RichTextMaterial label="正文" value="<p>hello</p>" onValueChange={changed} />);
+    await screen.findByRole('textbox', { name: '正文' });
     const editor = probe.editor!;
     act(() => {
       editor.tf.select({ anchor: { path: [0, 0], offset: 0 }, focus: { path: [0, 0], offset: 5 } });
@@ -46,9 +73,9 @@ describe('Plate rich text material', () => {
     expect(template.content.querySelector('[data-slate-node]')).toBeNull();
   });
 
-  it('exposes real mark, block, list, and history actions', () => {
+  it('exposes real mark, block, list, and history actions', async () => {
     render(<RichTextMaterial label="正文" value="<p>你好 Plate</p>" />);
-    const editor = screen.getByRole('textbox', { name: '正文' });
+    const editor = await screen.findByRole('textbox', { name: '正文' });
     const actions = [
       '撤销',
       '重做',
@@ -83,6 +110,7 @@ describe('Plate rich text material', () => {
   it('applies italic to a real selection and serializes semantic emphasis HTML', async () => {
     const changed = vi.fn();
     render(<RichTextMaterial label="正文" value="<p>italic text</p>" onValueChange={changed} />);
+    await screen.findByRole('textbox', { name: '正文' });
     const editor = probe.editor!;
     act(() => {
       editor.tf.select({ anchor: { path: [0, 0], offset: 0 }, focus: { path: [0, 0], offset: 6 } });
@@ -98,13 +126,14 @@ describe('Plate rich text material', () => {
     });
   });
 
-  it('preserves link and image HTML until an editor change is made', () => {
+  it('preserves link and image HTML until an editor change is made', async () => {
     render(
       <RichTextMaterial
         label="正文"
         value='<p><a href="https://example.test/page">原链接</a><img src="https://example.test/image.png" alt="示意"> 原文</p>'
       />,
     );
+    await screen.findByRole('textbox', { name: '正文' });
     const serialized = (document.querySelector('input[type="hidden"]') as HTMLInputElement).value;
     expect(serialized).toContain('<a href="https://example.test/page">');
     expect(serialized).toContain('<img src="https://example.test/image.png" alt="示意">');
@@ -119,6 +148,7 @@ describe('Plate rich text material', () => {
         onValueChange={(next) => changed.push(next)}
       />,
     );
+    await screen.findByRole('textbox', { name: '正文' });
     const editor = probe.editor!;
     const [text, path] = [...editor.api.nodes({ at: [0], match: (node) => 'text' in node })].find(
       ([node]) => typeof node.text === 'string' && node.text.includes('条目'),
@@ -150,6 +180,7 @@ describe('Plate rich text material', () => {
         onValueChange={(next) => changed.push(next)}
       />,
     );
+    await screen.findByRole('textbox', { name: '正文' });
     const editor = probe.editor!;
     const [text, path] = [...editor.api.nodes({ at: [0], match: (node) => 'text' in node })].find(
       ([node]) => typeof node.text === 'string' && node.text.includes('原文'),

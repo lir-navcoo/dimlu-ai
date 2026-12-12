@@ -90,6 +90,9 @@ export function FieldFrame({
     </div>
   );
 }
+export function HiddenFieldValue({ name, value }: { name?: string; value: string }) {
+  return <input type="hidden" name={name} value={value} readOnly aria-hidden="true" />;
+}
 export function enumErrors(
   props: Readonly<Record<string, unknown>>,
   values: Record<string, readonly unknown[]>,
