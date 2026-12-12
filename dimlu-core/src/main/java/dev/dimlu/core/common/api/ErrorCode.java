@@ -4,6 +4,7 @@ package dev.dimlu.core.common.api;
 public enum ErrorCode {
 
     VALIDATION_FAILED(400, "请求或 schema 不合法"),
+    UNAUTHENTICATED(401, "未认证"),
     NOT_FOUND(404, "资源不存在或不属于当前租户"),
     REVISION_CONFLICT(409, "版本冲突或幂等键重放体不同"),
     STORAGE_UNSUPPORTED(503, "对象存储必需操作不可用"),

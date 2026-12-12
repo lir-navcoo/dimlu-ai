@@ -6,17 +6,17 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 
-/** 绑定 dimlu.* 配置项；缺失在启动时由 Spring 占位符解析直接失败（fail-fast）。 */
+/**
+ * 绑定 dimlu.* 配置项；缺失在启动时由占位符解析或 AuthModeGuard fail-fast（P2-SPEC-JWT §7.3）。
+ * tenant-id/user-id 的必填性改为按 auth.mode 由 AuthModeGuard 校验（env 必填 / jwt 禁止设置）。
+ */
 @Validated
 @ConfigurationProperties(prefix = "dimlu")
 public class DimluProperties {
 
-    @NotNull
     private UUID tenantId;
 
-    @NotNull
     private UUID userId;
 
     /** 当前签发 kid（P0-A / §6.4.3）；格式与熵由 SigningKeyRing 启动时校验。 */
@@ -34,6 +34,7 @@ public class DimluProperties {
 
     private Compile compile = new Compile();
     private Storage storage = new Storage();
+    private Auth auth = new Auth();
 
     public UUID getTenantId() { return tenantId; }
     public void setTenantId(UUID tenantId) { this.tenantId = tenantId; }
@@ -53,6 +54,8 @@ public class DimluProperties {
     public void setCompile(Compile compile) { this.compile = compile; }
     public Storage getStorage() { return storage; }
     public void setStorage(Storage storage) { this.storage = storage; }
+    public Auth getAuth() { return auth; }
+    public void setAuth(Auth auth) { this.auth = auth; }
 
     public static class Compile {
         private String mode = "structural";
@@ -92,5 +95,18 @@ public class DimluProperties {
         public void setReadTimeoutMs(int readTimeoutMs) { this.readTimeoutMs = readTimeoutMs; }
         public int getMaxRetries() { return maxRetries; }
         public void setMaxRetries(int maxRetries) { this.maxRetries = maxRetries; }
+    }
+
+    /** 认证模式（P2-SPEC-JWT §7.3）：mode 默认 env；jwt-secret 仅 jwt 模式必填，治理对齐 ADR-0005 决策 3。 */
+    public static class Auth {
+        /** 取值 env|jwt；非法值由 AuthModeGuard 启动失败指名。 */
+        private String mode = "env";
+        /** DIMLU_P2_JWT_SECRET：jwt 模式必填且 ≥32 字节 CSPRNG；env 模式忽略（可为空）。 */
+        private String jwtSecret;
+
+        public String getMode() { return mode; }
+        public void setMode(String mode) { this.mode = mode; }
+        public String getJwtSecret() { return jwtSecret; }
+        public void setJwtSecret(String jwtSecret) { this.jwtSecret = jwtSecret; }
     }
 }

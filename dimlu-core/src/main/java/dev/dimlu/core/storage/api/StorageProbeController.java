@@ -1,7 +1,9 @@
 package dev.dimlu.core.storage.api;
-// SECURITY-WAIVER E08: 内部健康/能力端点仅容器网络可达；P1 无 token，tenant guard 从 env 注入。
+// SECURITY-WAIVER E08: 内部健康/能力端点仅容器网络可达（Nginx 不暴露 /internal/**，P1 §4.2 前提不变）；
+// jwt 模式下不要求认证（P2-SPEC-JWT §4.3），requestId 照常注入、无租户上下文。
 
 import java.util.Map;
+import java.util.UUID;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,7 +29,10 @@ public class StorageProbeController {
         if (!snap.healthy()) {
             throw dev.dimlu.core.common.api.BusinessException.storageUnsupported(snap.unsupportedRequired());
         }
-        return ApiResponse.ok(Map.of("status", "UP", "tenantContext", TenantContext.tenantId().toString(),
+        // tenantContext 诊断字段：env 模式恒为 env 注入 UUID（P1 逐字节不变）；jwt 模式无租户上下文，报 none
+        UUID tenantId = TenantContext.tenantIdOrNull();
+        return ApiResponse.ok(Map.of("status", "UP",
+                "tenantContext", tenantId == null ? "none" : tenantId.toString(),
                 "rustfsProbe", snap.healthy()));
     }
 

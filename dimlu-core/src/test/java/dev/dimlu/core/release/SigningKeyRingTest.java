@@ -26,6 +26,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import dev.dimlu.core.Fakes;
 import dev.dimlu.core.common.api.BusinessException;
+import dev.dimlu.core.common.config.AuthModeGuard;
 import dev.dimlu.core.common.config.DimluProperties;
 import dev.dimlu.core.common.config.SigningKeyRing;
 import dev.dimlu.core.common.context.TenantContext;
@@ -201,6 +202,22 @@ class SigningKeyRingTest {
         };
     }
 
+    private static dev.dimlu.core.auth.port.UserRepository noUsers() {
+        return new dev.dimlu.core.auth.port.UserRepository() {
+            @Override public Optional<dev.dimlu.core.auth.domain.AuthUser> findByUsername(String username) {
+                return Optional.empty();
+            }
+            @Override public Optional<dev.dimlu.core.auth.domain.AuthUser> findById(UUID id) {
+                return Optional.empty();
+            }
+            @Override public void recordFailedAttempt(UUID userId) { }
+            @Override public void resetFailures(UUID userId) { }
+            @Override public List<dev.dimlu.core.auth.domain.ActiveTenantUser> findActiveUsersByTenant() {
+                return List.of();
+            }
+        };
+    }
+
     // 启动探针必须在无请求上下文时建立 tenant 并清理，否则 TenantLine 拦截器会拒绝查询。
     @Test
     void coverageProbeEstablishesAndClearsTenantContext() {
@@ -208,7 +225,8 @@ class SigningKeyRingTest {
         AtomicReference<UUID> seen = new AtomicReference<>();
         TenantContext.set(UUID.randomUUID(), UUID.randomUUID(), "before-probe");
         try {
-            new SigningKeyCoverageProbe(new SigningKeyRing(props), probeRepo(List.of("k1"), seen), props).run(null);
+            new SigningKeyCoverageProbe(new SigningKeyRing(props), probeRepo(List.of("k1"), seen), props,
+                    new AuthModeGuard(props), noUsers()).run(null);
             assertEquals(props.getTenantId(), seen.get());
             assertThrows(IllegalStateException.class, TenantContext::tenantId);
         } finally {
@@ -220,13 +238,15 @@ class SigningKeyRingTest {
     void coverageProbeDisabledSkipsQueryAndFailFastOnMissingKid() {
         DimluProperties disabled = probeProps(false);
         AtomicReference<UUID> seen = new AtomicReference<>();
-        new SigningKeyCoverageProbe(new SigningKeyRing(disabled), probeRepo(List.of("missing"), seen), disabled).run(null);
+        new SigningKeyCoverageProbe(new SigningKeyRing(disabled), probeRepo(List.of("missing"), seen), disabled,
+                new AuthModeGuard(disabled), noUsers()).run(null);
         assertEquals(null, seen.get(), "关闭开关时不得访问数据库");
 
         DimluProperties enabled = probeProps(true);
         IllegalStateException ex = assertThrows(IllegalStateException.class,
                 () -> new SigningKeyCoverageProbe(new SigningKeyRing(enabled),
-                        probeRepo(List.of("missing"), new AtomicReference<>()), enabled).run(null));
+                        probeRepo(List.of("missing"), new AtomicReference<>()), enabled,
+                        new AuthModeGuard(enabled), noUsers()).run(null));
         assertTrue(ex.getMessage().contains("missing"));
         TenantContext.clear();
     }

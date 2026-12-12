@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.dimlu.core.auth.infra.UserMapper">
+
+    <resultMap id="userMap" type="dev.dimlu.core.auth.infra.UserDo">
+        <id property="id" column="id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="tenantId" column="tenant_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="username" column="username"/>
+        <result property="passwordHash" column="password_hash"/>
+        <result property="status" column="status"/>
+        <result property="failedAttempts" column="failed_attempts"/>
+        <result property="lockedUntil" column="locked_until"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <result property="deletedAt" column="deleted_at"/>
+    </resultMap>
+
+    <sql id="cols">
+        id, tenant_id, username, password_hash, status, failed_attempts, locked_until,
+        created_at, updated_at, deleted_at
+    </sql>
+
+    <!-- username 全局唯一（不含 tenant_id，§3.3）；登录前无租户上下文（§3.5 坑 1）。 -->
+    <select id="selectActiveByUsername" resultMap="userMap">
+        SELECT <include refid="cols"/> FROM users WHERE username = #{username} AND deleted_at IS NULL
+    </select>
+
+    <select id="selectActiveById" resultMap="userMap">
+        SELECT <include refid="cols"/> FROM users WHERE id = #{userId} AND deleted_at IS NULL
+    </select>
+
+    <!-- 原子自增失败计数；第 5 次连续失败同语句置 locked_until=now()+15min（AC-JWT-04，条件更新不先查后改）。 -->
+    <update id="recordFailedAttempt">
+        UPDATE users
+        SET failed_attempts = failed_attempts + 1,
+            locked_until = CASE WHEN failed_attempts + 1 >= 5
+                                THEN now() + interval '15 minutes'
+                                ELSE locked_until END,
+            updated_at = now()
+        WHERE id = #{userId} AND deleted_at IS NULL
+    </update>
+
+    <!-- 成功登录归零并解除锁定（§4.2 #16）。 -->
+    <update id="resetFailures">
+        UPDATE users SET failed_attempts = 0, locked_until = NULL, updated_at = now()
+        WHERE id = #{userId} AND deleted_at IS NULL
+    </update>
+
+    <!-- jwt 模式启动探针租户来源（§7.5）：每租户任一 active 用户；users 不在 TENANT_TABLES，无租户上下文可直查。 -->
+    <resultMap id="activeTenantUserMap" type="dev.dimlu.core.auth.domain.ActiveTenantUser">
+        <constructor>
+            <arg column="tenant_id" javaType="java.util.UUID" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+            <arg column="user_id" javaType="java.util.UUID" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        </constructor>
+    </resultMap>
+    <select id="selectOneActiveUserPerTenant" resultMap="activeTenantUserMap">
+        SELECT DISTINCT ON (tenant_id) tenant_id, id AS user_id
+        FROM users
+        WHERE deleted_at IS NULL AND status = 'active'
+    </select>
+</mapper>

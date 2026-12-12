@@ -1,0 +1,141 @@
+package dev.dimlu.core.auth.application;
+
+import java.nio.charset.StandardCharsets;
+import java.text.ParseException;
+import java.time.Instant;
+import java.util.Date;
+import java.util.Map;
+import java.util.UUID;
+
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.jose.JWSSigner;
+import com.nimbusds.jose.JWSVerifier;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jose.crypto.MACVerifier;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+
+import dev.dimlu.core.common.api.BusinessException;
+import dev.dimlu.core.common.api.ErrorCode;
+import dev.dimlu.core.common.api.UnauthenticatedException;
+import dev.dimlu.core.common.api.UnauthenticatedReason;
+import dev.dimlu.core.common.config.AuthModeGuard;
+
+/**
+ * access JWT 编解码（P2-SPEC-JWT §5.1）：HS256、无 kid 环（§8.3）、TTL 900s。
+ * 验证顺序固定：签名 -> exp -> iss -> aud -> sub/tid 形状（UUID）-> 全过才返回 claims；
+ * 任一步失败 401 对应 reason，不重试、不降级放行（§5.1）。Bean 由 AuthBeansConfig 装配。
+ */
+public final class JwtCodec {
+
+    public static final String ISSUER = "dimlu";
+    public static final String AUDIENCE = "dimlu-api";
+    public static final long ACCESS_TTL_SECONDS = 900;
+
+    private final JWSSigner signer;
+    private final JWSVerifier verifier;
+    private final boolean available;
+
+    /** 验证通过后的 claims 形状：sub/tid 仅此来源可信（§7.1，请求中任何租户字段被忽略）。 */
+    public record VerifiedClaims(UUID sub, UUID tid) {}
+
+    public JwtCodec(AuthModeGuard guard) {
+        String secret = guard.jwtSecret();
+        if (guard.mode() == AuthModeGuard.Mode.JWT && secret != null) {
+            byte[] material = secret.getBytes(StandardCharsets.UTF_8);
+            try {
+                this.signer = new MACSigner(material);
+                this.verifier = new MACVerifier(material);
+                this.available = true;
+            } catch (JOSEException e) {
+                // 密钥强度已由 AuthModeGuard 保证（≥32B）；此分支为防御性 fail-fast
+                throw new IllegalStateException("DIMLU_P2_JWT_SECRET 无法构造 HS256 编解码器", e);
+            }
+        } else {
+            this.signer = null;
+            this.verifier = null;
+            this.available = false;
+        }
+    }
+
+    public String issue(UUID sub, UUID tid, Instant now) {
+        requireAvailable();
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                .subject(sub.toString())
+                .claim("tid", tid.toString())
+                .issuer(ISSUER)
+                .audience(AUDIENCE)
+                .issueTime(Date.from(now))
+                .expirationTime(Date.from(now.plusSeconds(ACCESS_TTL_SECONDS)))
+                .build();
+        SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.HS256)
+                .type(JOSEObjectType.JWT).build(), claims);
+        try {
+            jwt.sign(signer);
+        } catch (JOSEException e) {
+            throw new IllegalStateException("JWT signing failed", e);
+        }
+        return jwt.serialize();
+    }
+
+    public VerifiedClaims verify(String token, Instant now) throws UnauthenticatedException {
+        requireAvailable();
+        SignedJWT jwt;
+        try {
+            jwt = SignedJWT.parse(token);
+        } catch (ParseException e) {
+            throw new UnauthenticatedException(UnauthenticatedReason.INVALID_TOKEN);
+        }
+        if (!JWSAlgorithm.HS256.equals(jwt.getHeader().getAlgorithm())) {
+            throw new UnauthenticatedException(UnauthenticatedReason.INVALID_TOKEN);
+        }
+        try {
+            if (!jwt.verify(verifier)) {
+                throw new UnauthenticatedException(UnauthenticatedReason.INVALID_TOKEN);
+            }
+        } catch (JOSEException e) {
+            throw new UnauthenticatedException(UnauthenticatedReason.INVALID_TOKEN);
+        }
+        JWTClaimsSet claims;
+        try {
+            claims = jwt.getJWTClaimsSet();
+        } catch (ParseException e) {
+            throw new UnauthenticatedException(UnauthenticatedReason.INVALID_TOKEN);
+        }
+        Date exp = claims.getExpirationTime();
+        if (exp == null || !exp.toInstant().isAfter(now)) {
+            throw new UnauthenticatedException(UnauthenticatedReason.EXPIRED_TOKEN);
+        }
+        if (!ISSUER.equals(claims.getIssuer())) {
+            throw new UnauthenticatedException(UnauthenticatedReason.INVALID_TOKEN);
+        }
+        if (!claims.getAudience().contains(AUDIENCE)) {
+            throw new UnauthenticatedException(UnauthenticatedReason.INVALID_TOKEN);
+        }
+        UUID sub = parseUuidClaim(claims.getSubject());
+        UUID tid = parseUuidClaim(claims.getClaim("tid"));
+        return new VerifiedClaims(sub, tid);
+    }
+
+    /** env 模式（无 JWT 密钥）登录/刷新不可签发：诚实返回 500 而非伪造凭证。 */
+    private void requireAvailable() {
+        if (!available) {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR,
+                    "JWT secret not configured (dimlu.auth.mode=env)", Map.of());
+        }
+    }
+
+    private static UUID parseUuidClaim(Object raw) throws UnauthenticatedException {
+        if (!(raw instanceof String s)) {
+            throw new UnauthenticatedException(UnauthenticatedReason.INVALID_TOKEN);
+        }
+        try {
+            return UUID.fromString(s);
+        } catch (IllegalArgumentException e) {
+            throw new UnauthenticatedException(UnauthenticatedReason.INVALID_TOKEN);
+        }
+    }
+}

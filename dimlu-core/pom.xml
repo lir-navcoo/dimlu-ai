@@ -35,6 +35,10 @@
     <postgresql.version>42.7.15</postgresql.version>
     <aws-sdk.version>2.29.29</aws-sdk.version>
     <json-schema-validator.version>1.5.9</json-schema-validator.version>
+    <!-- P2-SPEC-JWT §0.2：JWT 签发/验签仅 HS256 最小 API 面；GA 版本 10.3 于开工日（2026-12-13）
+         依据 Maven Central 最新 GA 写死，禁止 latest。spring-security-crypto 不写版本，
+         由 Boot 3.5.14 BOM 锁定 spring-security 6.5.10（§2 决策 2：版本随 Spring Boot BOM）。 -->
+    <nimbus-jose-jwt.version>10.3</nimbus-jose-jwt.version>
   </properties>
 
   <dependencyManagement>
@@ -96,6 +100,18 @@
       <groupId>com.networknt</groupId>
       <artifactId>json-schema-validator</artifactId>
       <version>${json-schema-validator.version}</version>
+    </dependency>
+
+    <!-- JWT（HS256）签发/验证：P2-SPEC-JWT §0.2 / ADR-0008 决策 5。不引入 kid 机制。 -->
+    <dependency>
+      <groupId>com.nimbusds</groupId>
+      <artifactId>nimbus-jose-jwt</artifactId>
+      <version>${nimbus-jose-jwt.version}</version>
+    </dependency>
+    <!-- 仅 BCryptPasswordEncoder（cost 12）：不引入 Spring Security 过滤器链（ADR-0008 决策 3）。 -->
+    <dependency>
+      <groupId>org.springframework.security</groupId>
+      <artifactId>spring-security-crypto</artifactId>
     </dependency>
 
     <dependency>

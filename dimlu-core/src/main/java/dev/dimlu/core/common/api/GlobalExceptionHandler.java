@@ -1,11 +1,12 @@
 package dev.dimlu.core.common.api;
-// SECURITY-WAIVER E29: P1 无 login/sms/payment 端点；命中词为错误信封的 code 字段，非敏感路由，rate limiter 不适用。
+// SECURITY-WAIVER E29: 登录路径 rate-limiter 类门禁由账号锁定替代（AC-JWT-04：连续 5 次失败锁 15min，users.failed_attempts）；IP 维度限流显式不做（P2-SPEC-JWT §13，解除条件：公网暴露或开放注册回签）。命中词为错误信封的 code 字段，非敏感路由。
 
 import java.util.List;
 import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -29,6 +30,17 @@ public class GlobalExceptionHandler {
         }
         return ResponseEntity.status(ex.httpStatus())
                 .body(ApiResponse.fail(ex.error(), ex.getMessage(), data));
+    }
+
+    /** 401 统一出口（P2-SPEC-JWT §4.1）：message 按来源（登录失败恒为「账号或密码错误」），带 WWW-Authenticate。 */
+    @ExceptionHandler(UnauthenticatedException.class)
+    public ResponseEntity<ApiResponse<Object>> handleUnauthenticated(UnauthenticatedException ex) {
+        // 日志只记 reason 与 requestId，不含凭证材料（E16 / AC-JWT-19）
+        log.warn("unauthenticated requestId={} reason={}",
+                dev.dimlu.core.common.context.TenantContext.requestId(), ex.reason().wireValue());
+        return ResponseEntity.status(ErrorCode.UNAUTHENTICATED.httpStatus())
+                .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+                .body(ApiResponse.fail(ErrorCode.UNAUTHENTICATED, ex.getMessage(), ex.data()));
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentNotValidException.class,

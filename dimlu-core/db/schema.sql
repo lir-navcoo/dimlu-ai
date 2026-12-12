@@ -157,3 +157,46 @@ CREATE TABLE IF NOT EXISTS idempotency_key (
     CONSTRAINT ck_idem_status CHECK (status IN ('in_progress', 'completed', 'failed'))
 );
 CREATE INDEX IF NOT EXISTS idx_idem_expiry ON idempotency_key (expires_at);
+
+-- 7) users 用户实体（P2-SPEC-JWT §3.1，Expand 2026-12-13）
+-- 存量库变更登记（P2-SPEC-JWT §3.4，沿用 P1 §8.3 手工 DDL + 惯例，无迁移工具）：
+--   备份 → 下列 CREATE TABLE/INDEX（幂等）→ 校验：
+--     既有 6 表行数不变；\dt 多出 users/refresh_tokens。
+--   回滚（仅本地/测试）：DROP TABLE refresh_tokens; DROP TABLE users;
+--   users/refresh_tokens 不进 TenantLineConfig.TENANT_TABLES（§3.5 坑 1：
+--   登录发生在租户上下文建立前，加入即登录路径全挂；AC-JWT-20）。
+--    不进 TenantLineConfig.TENANT_TABLES（§3.5 坑 1：登录发生在租户上下文建立前）；
+--    username 全局唯一不含 tenant_id（§3.3）；password_hash = bcrypt cost 12（永不记日志）。
+CREATE TABLE IF NOT EXISTS users (
+    id              uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id       uuid        NOT NULL,
+    username        text        NOT NULL,
+    password_hash   text        NOT NULL,
+    status          text        NOT NULL DEFAULT 'active',
+    failed_attempts int         NOT NULL DEFAULT 0,
+    locked_until    timestamptz NULL,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    updated_at      timestamptz NOT NULL DEFAULT now(),
+    deleted_at      timestamptz NULL,
+    CONSTRAINT ck_users_username CHECK (username ~ '^[a-z0-9][a-z0-9_.-]{0,31}$'),
+    CONSTRAINT ck_users_status   CHECK (status IN ('active', 'disabled'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_users_username ON users (username) WHERE deleted_at IS NULL;
+CREATE INDEX        IF NOT EXISTS idx_users_tenant  ON users (tenant_id);
+
+-- 8) refresh_tokens 刷新凭证支撑表（P2-SPEC-JWT §3.2，Expand 2026-12-13）
+--    token_hash = sha256(原文)，原文永不落库（§3.5 坑 3）；过期行由
+--    dimlu-core/scripts/gc-refresh-tokens.sh 清理（沿 gc-orphan-bundles.sh 模式）。
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+    id          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id     uuid        NOT NULL,
+    token_hash  char(64)    NOT NULL,
+    expires_at  timestamptz NOT NULL,
+    rotated_at  timestamptz NULL,
+    revoked_at  timestamptz NULL,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT fk_refresh_user FOREIGN KEY (user_id) REFERENCES users (id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_refresh_token_hash ON refresh_tokens (token_hash);
+CREATE INDEX        IF NOT EXISTS idx_refresh_user      ON refresh_tokens (user_id, expires_at);
+CREATE INDEX        IF NOT EXISTS idx_refresh_expiry    ON refresh_tokens (expires_at);

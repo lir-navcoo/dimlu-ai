@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.dimlu.core.auth.infra.RefreshTokenMapper">
+
+    <resultMap id="refreshTokenMap" type="dev.dimlu.core.auth.infra.RefreshTokenDo">
+        <id property="id" column="id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="userId" column="user_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="tokenHash" column="token_hash"/>
+        <result property="expiresAt" column="expires_at"/>
+        <result property="rotatedAt" column="rotated_at"/>
+        <result property="revokedAt" column="revoked_at"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <sql id="cols">
+        id, user_id, token_hash, expires_at, rotated_at, revoked_at, created_at
+    </sql>
+
+    <!-- 按 sha256 查行；原文永不落库/入日志（§3.5 坑 3）。 -->
+    <select id="selectByTokenHash" resultMap="refreshTokenMap">
+        SELECT <include refid="cols"/> FROM refresh_tokens WHERE token_hash = #{tokenHash}
+    </select>
+
+    <!-- 轮换：旧行置 rotated_at 即刻吊销（§4.2 #17）；守卫使并发竞速败者拿到 0 行。 -->
+    <update id="markRotated">
+        UPDATE refresh_tokens SET rotated_at = now()
+        WHERE id = #{id} AND rotated_at IS NULL AND revoked_at IS NULL
+    </update>
+
+    <!-- 吊销（登出）：幂等，已吊销行不再更新（AC-JWT-13）。 -->
+    <update id="markRevoked">
+        UPDATE refresh_tokens SET revoked_at = now()
+        WHERE id = #{id} AND revoked_at IS NULL
+    </update>
+
+    <!-- 重用检测：旧值再用 = 泄露信号，吊销该用户全部未过期未轮换未吊销行（§5.4，与判定同一事务）。 -->
+    <update id="revokeAllActiveForUser">
+        UPDATE refresh_tokens SET revoked_at = now()
+        WHERE user_id = #{userId} AND revoked_at IS NULL AND rotated_at IS NULL AND expires_at &gt; now()
+    </update>
+</mapper>
