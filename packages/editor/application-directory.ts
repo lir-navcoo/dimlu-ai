@@ -173,6 +173,11 @@ export class ApplicationDirectory {
     };
   }
 
+  /** P2 迁移用：目录条目的本地存储 id（record.appIds 快照）；只读，不写本地目录。 */
+  getStorageIds(): string[] {
+    return [...this.record.appIds];
+  }
+
   getApplications(): ApplicationDirectoryEntry[] {
     return this.record.appIds.map((id) => {
       try {

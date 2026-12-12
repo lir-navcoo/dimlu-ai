@@ -5,6 +5,7 @@ import type { ApplicationDirectory } from '../../packages/editor/application-dir
 import type { ApplicationDirectoryEntry } from '../../packages/editor/application-directory';
 import { Button } from '../ui/primitives';
 import { BrandLogo } from '../ui/BrandLogo';
+import { DirectoryMigrationNotice } from './DirectoryMigrationNotice';
 import './page-management.css';
 
 export function ApplicationDirectoryHome({
@@ -81,6 +82,7 @@ export function ApplicationDirectoryHome({
           {error}
         </div>
       )}
+      <DirectoryMigrationNotice directory={directory} />
       <section className="application-directory-content" aria-label="应用列表">
         {applications.map((application) => (
           <article className="application-directory-card" key={application.id}>

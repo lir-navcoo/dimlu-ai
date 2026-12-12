@@ -1,0 +1,232 @@
+/**
+ * 统一 API client（P1-SPEC §4.1）：响应包装 {code,data,message,requestId} 解析、
+ * 错误码归一化、requestId 透传、外部调用超时（E11）。
+ * 网络响应在边界处校验一次（runtime-defensive §二），内部调用直接信任类型。
+ */
+export const API_ERROR_CODES = [
+  'VALIDATION_FAILED',
+  'REVISION_CONFLICT',
+  'NOT_FOUND',
+  'STORAGE_UNSUPPORTED',
+  'INTERNAL_ERROR',
+] as const;
+
+export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+export type ApiFailureKind = 'api' | 'network' | 'timeout' | 'malformed';
+
+function isApiErrorCode(value: unknown): value is ApiErrorCode {
+  return typeof value === 'string' && (API_ERROR_CODES as readonly string[]).includes(value);
+}
+
+export class ApiClientError extends Error {
+  readonly code: ApiErrorCode;
+  readonly httpStatus: number;
+  readonly requestId: string;
+  readonly details: unknown;
+  readonly kind: ApiFailureKind;
+  constructor(
+    code: ApiErrorCode,
+    httpStatus: number,
+    message: string,
+    requestId: string,
+    details: unknown = null,
+    kind: ApiFailureKind = 'api',
+  ) {
+    super(message);
+    this.name = 'ApiClientError';
+    this.code = code;
+    this.httpStatus = httpStatus;
+    this.requestId = requestId;
+    this.details = details;
+    this.kind = kind;
+  }
+}
+
+type SuccessEnvelope<T> = { code: 0; data: T; message: string; requestId: string };
+type ErrorEnvelope = { code: ApiErrorCode; data: unknown; message: string; requestId: string };
+type Envelope<T> = SuccessEnvelope<T> | ErrorEnvelope;
+
+export interface ApiClientOptions {
+  baseUrl?: string;
+  fetch?: typeof fetch;
+  /** 单次请求超时（毫秒），默认 8000，落在 §4.1 写操作预算内。 */
+  timeoutMs?: number;
+}
+
+export interface RequestOptions {
+  method?: HttpMethod;
+  body?: unknown;
+  headers?: Record<string, string>;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  /** 调用方已有的 requestId，透传并作为响应兜底。 */
+  requestId?: string;
+}
+
+export interface ApiResult<T> {
+  data: T;
+  requestId: string;
+  etag: string | null;
+  status: number;
+}
+
+function newRequestId(): string {
+  const random = globalThis.crypto?.randomUUID?.();
+  if (random) return random;
+  return `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** 校验响应体形状；不合法则归一化成 malformed 错误，不让调用方猜。 */
+function parseEnvelope<T>(value: unknown, requestId: string, status: number): Envelope<T> {
+  if (!isRecord(value) || !('code' in value) || typeof value['message'] !== 'string') {
+    throw new ApiClientError(
+      'INTERNAL_ERROR',
+      status,
+      'API 响应格式无效',
+      requestId,
+      null,
+      'malformed',
+    );
+  }
+  const code = value['code'];
+  if (code !== 0 && !isApiErrorCode(code)) {
+    throw new ApiClientError(
+      'INTERNAL_ERROR',
+      status,
+      'API 响应错误码无法识别',
+      requestId,
+      null,
+      'malformed',
+    );
+  }
+  const responseId = typeof value['requestId'] === 'string' ? value['requestId'] : requestId;
+  if (code === 0) {
+    return {
+      code: 0,
+      data: value['data'] as T,
+      message: value['message'],
+      requestId: responseId,
+    };
+  }
+  return {
+    code,
+    data: value['data'],
+    message: value['message'],
+    requestId: responseId,
+  };
+}
+
+export class ApiClient {
+  private readonly baseUrl: string;
+  private readonly fetchImpl: typeof fetch;
+  private readonly defaultTimeoutMs: number;
+
+  constructor(options: ApiClientOptions = {}) {
+    this.baseUrl = (options.baseUrl ?? '/api/v1').replace(/\/$/, '');
+    this.fetchImpl = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+    this.defaultTimeoutMs = options.timeoutMs ?? 8000;
+  }
+
+  private url(path: string): string {
+    if (!path.startsWith('/')) throw new Error('API 路径必须以 / 开头');
+    return `${this.baseUrl}${path}`;
+  }
+
+  async request<T>(path: string, options: RequestOptions = {}): Promise<ApiResult<T>> {
+    const requestId = options.requestId ?? newRequestId();
+    const method = options.method ?? 'GET';
+    const timeoutMs = options.timeoutMs ?? this.defaultTimeoutMs;
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+    const abortFromCaller = () => controller.abort();
+    options.signal?.addEventListener('abort', abortFromCaller, { once: true });
+
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'X-Request-Id': requestId,
+      ...options.headers,
+    };
+    const hasBody = options.body !== undefined && options.body !== null;
+    if (hasBody && !('Content-Type' in headers)) headers['Content-Type'] = 'application/json';
+
+    try {
+      const response = await this.fetchImpl(this.url(path), {
+        method,
+        headers,
+        body: hasBody ? JSON.stringify(options.body) : undefined,
+        signal: controller.signal,
+      });
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
+        throw new ApiClientError(
+          'INTERNAL_ERROR',
+          response.status,
+          'API 响应不是合法 JSON',
+          requestId,
+          null,
+          'malformed',
+        );
+      }
+      const envelope = parseEnvelope<T>(payload, requestId, response.status);
+      if (envelope.code !== 0) {
+        throw new ApiClientError(
+          envelope.code,
+          response.status,
+          envelope.message,
+          envelope.requestId,
+          envelope.data,
+          'api',
+        );
+      }
+      return {
+        data: envelope.data,
+        requestId: envelope.requestId,
+        etag: response.headers?.get?.('etag') ?? null,
+        status: response.status,
+      };
+    } catch (error) {
+      if (error instanceof ApiClientError) throw error;
+      if (timedOut)
+        throw new ApiClientError(
+          'INTERNAL_ERROR',
+          0,
+          `API 请求超时（${timeoutMs}ms）`,
+          requestId,
+          null,
+          'timeout',
+        );
+      throw new ApiClientError(
+        'INTERNAL_ERROR',
+        0,
+        error instanceof Error ? error.message : '网络请求失败',
+        requestId,
+        null,
+        'network',
+      );
+    } finally {
+      clearTimeout(timer);
+      options.signal?.removeEventListener('abort', abortFromCaller);
+    }
+  }
+}
+
+/** 默认 client；测试可注入 fetch/timeout 构造新实例。 */
+export const defaultApiClient = new ApiClient();
+
+/** 从 ETag `"v3"` 解析出 draft 版本号；宽松处理以便服务端格式微调。 */
+export function versionFromETag(etag: string | null): number | null {
+  if (!etag) return null;
+  const match = etag.trim().match(/^"?v?(\d+)"?$/);
+  return match ? Number(match[1]) : null;
+}
