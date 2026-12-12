@@ -62,10 +62,8 @@ public class DraftImportService {
         Optional<Draft> existing = drafts.findByOwner(appId, TenantContext.userId());
         if (existing.isPresent() && !existing.get().documentHash().equalsIgnoreCase(localHash)) {
             // 冲突：附双方 hash / 版本，服务端逐字节不变
-            throw BusinessException.conflict(Map.of(
-                    "serverVersion", existing.get().version(),
-                    "serverHash", existing.get().documentHash(),
-                    "localHash", localHash));
+            throw BusinessException.conflict(conflictPayload(
+                    existing.get().version(), existing.get().documentHash(), localHash));
         }
 
         long version;
@@ -97,10 +95,22 @@ public class DraftImportService {
         Draft winner = drafts.findByOwner(appId, TenantContext.userId())
                 .orElseThrow(() -> new IllegalStateException(
                         "unique conflict reported but no draft visible: " + appId));
-        return BusinessException.conflict(Map.of(
-                "serverVersion", winner.version(),
-                "serverHash", winner.documentHash(),
-                "localHash", localHash));
+        return BusinessException.conflict(conflictPayload(
+                winner.version(), winner.documentHash(), localHash));
+    }
+
+    /**
+     * A-1（QA 复验 advisory，P3）：localHash 在 P1 契约非必填，Map.of 不容 null——
+     * 缺省请求在并发冲突路径会 NPE→500。改判空构造：缺省时省略该键，不缺字段语义。
+     */
+    private static Map<String, Object> conflictPayload(long serverVersion, String serverHash, String localHash) {
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("serverVersion", serverVersion);
+        data.put("serverHash", serverHash);
+        if (localHash != null) {
+            data.put("localHash", localHash);
+        }
+        return data;
     }
 
     private static String writeJson(JsonNode schema) {

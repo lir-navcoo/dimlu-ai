@@ -135,4 +135,37 @@ class ConcurrencyConflictTranslationTest {
                 () -> controller.importDraft(app.id(), "race-key-2",
                         new DraftController.ImportDraftRequest("2026-01-01", schema, "local-hash-y")));
     }
+
+    // ---- A-1（QA advisory）：localHash 契约非必填，冲突载荷不得 NPE ----
+
+    @Test
+    void concurrentImportConflictToleratesMissingLocalHash() throws Exception {
+        JsonNode schema = fixture();
+        Fakes.FakeApps apps = new Fakes.FakeApps();
+        App app = new AppService(apps, new Fakes.FakePointers()).create("race-import3", "名字");
+
+        Draft winner = new Draft(UUID.randomUUID(), app.id(), user, 1L, schema.toString(),
+                CanonicalJson.sha256(schema), StructuralValidator.SCHEMA_VERSION, Instant.now());
+        Fakes.FakeDrafts drafts = new Fakes.FakeDrafts() {
+            @Override public Draft insert(Draft d) { throw new DuplicateKeyException("uq_draft_owner"); }
+            @Override public Optional<Draft> findByOwner(UUID appId, UUID userId) {
+                Optional<Draft> existing = super.findByOwner(appId, userId);
+                return existing.isPresent() ? existing : Optional.of(winner);
+            }
+        };
+        DraftImportService importService = new DraftImportService(drafts, new Fakes.FakeIdem(),
+                new AppService(apps, new Fakes.FakePointers()), new StructuralValidator());
+        DraftController controller = new DraftController(mock(DraftService.class), importService);
+
+        // localHash 为 null：修复前 Map.of 直接 NPE -> 500
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> controller.importDraft(app.id(), "race-key-3",
+                        new DraftController.ImportDraftRequest("2026-01-01", schema, null)));
+        assertEquals(ErrorCode.REVISION_CONFLICT, ex.error());
+        assertEquals(409, ex.httpStatus());
+        Map<?, ?> data = (Map<?, ?>) ex.data();
+        assertEquals(1L, data.get("serverVersion"));
+        assertEquals(winner.documentHash(), data.get("serverHash"));
+        assertEquals(false, data.containsKey("localHash"));
+    }
 }
