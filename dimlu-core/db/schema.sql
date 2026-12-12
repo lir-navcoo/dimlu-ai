@@ -85,6 +85,9 @@ CREATE TABLE IF NOT EXISTS release (
     diagnostics_digest char(64)    NOT NULL,
     capabilities       jsonb       NOT NULL DEFAULT '[]'::jsonb,
     signature          text        NOT NULL,
+    -- P0-A（§3.6 / §6.4.4）：kid 是信封元数据，不参与 bundle_key 计算。
+    -- DEFAULT 仅用于存量库 Expand 期兼容旧写入；新代码始终显式写 active kid。
+    key_id             text        NOT NULL DEFAULT 'legacy-v1',
     idempotency_key    text        NULL,
     created_at         timestamptz NOT NULL DEFAULT now(),
     updated_at         timestamptz NOT NULL DEFAULT now(),
@@ -96,6 +99,16 @@ CREATE TABLE IF NOT EXISTS release (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_release_idem ON release (tenant_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
 CREATE INDEX        IF NOT EXISTS idx_release_app ON release (tenant_id, app_id, release_no DESC);
+-- 启动覆盖检查与泄露影响面查询（P0-A / §3.6）；tenant_id 打头符合归属约定（E09/E17）。
+CREATE INDEX        IF NOT EXISTS idx_release_key ON release (tenant_id, key_id);
+
+-- P0-A 存量库变更登记（§8.3，Expand → Migrate，本轮不做 Contract）：
+--   备份 → ALTER TABLE release ADD COLUMN key_id text
+--        → UPDATE release SET key_id='legacy-v1' WHERE key_id IS NULL
+--        → ALTER TABLE release ALTER COLUMN key_id SET NOT NULL（可加 DEFAULT 'legacy-v1' 兼容旧写入）
+--        → CREATE INDEX idx_release_key ON release (tenant_id, key_id)
+--        → 校验行数未变且 distinct key_id 均可由 active/accepted 验签。
+--   Contract（移除 legacy-v1）须先确认该类 release 引用为 0 或完成审批的密钥迁移，本轮不执行。
 
 -- 5) deployment_pointer 部署指针（唯一可变状态）
 CREATE TABLE IF NOT EXISTS deployment_pointer (

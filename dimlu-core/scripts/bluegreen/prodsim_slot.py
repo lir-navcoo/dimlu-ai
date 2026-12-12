@@ -40,6 +40,8 @@ def app_env(slot, values):
         'DIMLU_REDIS_URL': f'redis://127.0.0.1:{p["redis"]}',
         'DIMLU_RUSTFS_ENDPOINT': f'http://127.0.0.1:{p["rustfs"]}', 'DIMLU_RUSTFS_BUCKET': f'prod-sim-{slot}-bundles',
         'DIMLU_P1_TENANT_ID': identity(slot, 'tenant'), 'DIMLU_P1_USER_ID': identity(slot, 'user'),
+        # P0-A：kid 不是密钥，按槽位固定即可；两槽共用保证蓝绿切换后历史 release 仍可验签。
+        'DIMLU_P1_SIGNING_ACTIVE_KID': 'prod-sim-v1',
         'SERVER_ADDRESS': '127.0.0.1', 'DIMLU_SERVER_PORT': str(p['backend']),
     }
 

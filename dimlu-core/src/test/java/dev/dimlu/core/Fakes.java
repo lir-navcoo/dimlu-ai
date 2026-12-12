@@ -102,6 +102,9 @@ public final class Fakes {
         @Override public Optional<Release> findByIdempotencyKey(String key) {
             return all.stream().filter(r -> key.equals(r.idempotencyKey())).findFirst();
         }
+        @Override public java.util.List<String> findDistinctKeyIds() {
+            return all.stream().map(Release::keyId).filter(java.util.Objects::nonNull).distinct().toList();
+        }
     }
 
     public static class FakeIdem implements IdempotencyRepository {

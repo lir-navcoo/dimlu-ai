@@ -1,32 +1,34 @@
 package dev.dimlu.core.release.application;
 // SECURITY-WAIVER E29: P1 无 login/sms/payment 端点；命中词为错误信封的 code 字段，非敏感路由，rate limiter 不适用。
 
-import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.stereotype.Component;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
 
-import dev.dimlu.core.common.config.DimluProperties;
+import dev.dimlu.core.common.api.BusinessException;
+import dev.dimlu.core.common.config.SigningKeyRing;
 import dev.dimlu.core.common.json.CanonicalJson;
+import dev.dimlu.core.common.json.StructuralValidator.Issue;
 import dev.dimlu.core.release.domain.CompiledBundle;
 import dev.dimlu.core.release.port.CompileGatePort;
 
 /**
- * 构建 CompiledBundle（§6.4）：bundle_key = sha256(canonical(bundle 去掉 signature))，
- * signature = HMAC-SHA256(canonical(bundle 去掉 signature), 服务端密钥)。
+ * 构建 CompiledBundle（§6.4）：bundle_key = sha256(canonical(八个内容字段))；
+ * signature = HMAC-SHA256(canonical(同样八个字段), secret[key_id])。
+ * signature 与 key_id 都是信封元数据，不进 canonical、不改变 bundle_key 与缓存 key。
  */
 @Component
 public class BundleBuilder {
 
     private final ObjectMapper mapper = new ObjectMapper();
-    private final DimluProperties props;
+    private final SigningKeyRing keys;
 
-    public BundleBuilder(DimluProperties props) {
-        this.props = props;
+    public BundleBuilder(SigningKeyRing keys) {
+        this.keys = keys;
     }
 
     /** 构造 bundle（signature 先置空串占位，参与 canonical 时移除该字段）。 */
@@ -41,11 +43,12 @@ public class BundleBuilder {
         unsigned.put("diagnostics", readJson(compiled.diagnosticsJson()));
         unsigned.put("capabilities", mapper.createArrayNode());
 
-        String unsignedCanonical = CanonicalJson.canonical(unsigned);
-        String signature = CanonicalJson.hmacSha256(unsigned, props.getSigningSecret());
+        // 签发只用 active kid（§6.4.2）；新 release 不得签发 legacy-v1。
+        String kid = keys.activeKid();
+        String signature = CanonicalJson.hmacSha256(unsigned, keys.secretFor(kid));
         return new CompiledBundle(1, compiled.irFormat(), document, compiled.schemaHash(),
                 compiled.compilerVersion(), compiled.diagnosticsDigest(),
-                readJson(compiled.diagnosticsJson()), mapper.createArrayNode(), signature);
+                readJson(compiled.diagnosticsJson()), mapper.createArrayNode(), signature, kid);
     }
 
     /** 把 bundle 序列化为存储/传输用 JSON（含 signature）。 */
@@ -60,6 +63,7 @@ public class BundleBuilder {
         out.put("diagnostics", bundle.diagnostics());
         out.put("capabilities", bundle.capabilities());
         out.put("signature", bundle.signature());
+        out.put("key_id", bundle.keyId());
         try {
             return mapper.writeValueAsString(out);
         } catch (Exception e) {
@@ -67,27 +71,13 @@ public class BundleBuilder {
         }
     }
 
-    /** bundle_key：去掉 signature 字段后的 canonical sha256。 */
+    /** bundle_key：八个内容字段的 canonical sha256；signature 与 key_id 均不参与。 */
     public String bundleKey(CompiledBundle bundle) {
-        Map<String, Object> unsigned = new java.util.LinkedHashMap<>();
-        unsigned.put("bundleVersion", bundle.bundleVersion());
-        unsigned.put("irFormat", bundle.irFormat());
-        unsigned.put("ir", bundle.ir());
-        unsigned.put("schemaHash", bundle.schemaHash());
-        unsigned.put("compilerVersion", bundle.compilerVersion());
-        unsigned.put("diagnosticsDigest", bundle.diagnosticsDigest());
-        unsigned.put("diagnostics", bundle.diagnostics());
-        unsigned.put("capabilities", bundle.capabilities());
-        return CanonicalJson.sha256(unsigned);
+        return CanonicalJson.sha256(payload(bundle));
     }
 
-    /** 读取时校验签名 + schemaHash（AC-11）；不符抛 422，不渲染。 */
-    public void verify(CompiledBundle bundle, String expectedSchemaHash) {
-        if (!CanonicalJson.constantEquals(bundle.schemaHash(), expectedSchemaHash)) {
-            throw dev.dimlu.core.common.api.BusinessException.validation(java.util.List.of(
-                    new dev.dimlu.core.common.json.StructuralValidator.Issue(
-                            "/schemaHash", "mismatch", "bundle schemaHash differs from release")));
-        }
+    /** 八个内容字段，规范顺序；签发与验签共用同一份，杜绝两套 payload。 */
+    private static Map<String, Object> payload(CompiledBundle bundle) {
         Map<String, Object> unsigned = new java.util.LinkedHashMap<>();
         unsigned.put("bundleVersion", bundle.bundleVersion());
         unsigned.put("irFormat", bundle.irFormat());
@@ -97,12 +87,36 @@ public class BundleBuilder {
         unsigned.put("diagnosticsDigest", bundle.diagnosticsDigest());
         unsigned.put("diagnostics", bundle.diagnostics());
         unsigned.put("capabilities", bundle.capabilities());
-        String expected = CanonicalJson.hmacSha256(unsigned, props.getSigningSecret());
-        if (!CanonicalJson.constantEquals(bundle.signature(), expected)) {
-            throw dev.dimlu.core.common.api.BusinessException.validation(java.util.List.of(
-                    new dev.dimlu.core.common.json.StructuralValidator.Issue(
-                            "/signature", "mismatch", "bundle signature verification failed")));
+        return unsigned;
+    }
+
+    /**
+     * 验签（§6.4.2 / AC-11 / AC-29）：kid 一致性 → 显式选钥 → schemaHash → 签名。
+     * 任一步失败即 422，不渲染、不重试；未知 kid 不回显候选密钥。
+     */
+    public void verify(CompiledBundle bundle, String expectedSchemaHash, String expectedKeyId) {
+        String kid = normalizeKid(bundle.keyId());
+        if (!CanonicalJson.constantEquals(kid, expectedKeyId)) {
+            throw BusinessException.validation(List.of(
+                    new Issue("/key_id", "mismatch", "bundle key_id differs from release")));
         }
+        // 显式选钥：kid → secret，禁止遍历候选试签（AC-29）。
+        String secret = keys.secretFor(kid);
+        if (!CanonicalJson.constantEquals(bundle.schemaHash(), expectedSchemaHash)) {
+            throw BusinessException.validation(List.of(
+                    new Issue("/schemaHash", "mismatch", "bundle schemaHash differs from release")));
+        }
+        Map<String, Object> unsigned = payload(bundle);
+        String expected = CanonicalJson.hmacSha256(unsigned, secret);
+        if (!CanonicalJson.constantEquals(bundle.signature(), expected)) {
+            throw BusinessException.validation(List.of(
+                    new Issue("/signature", "mismatch", "bundle signature verification failed")));
+        }
+    }
+
+    /** 缺失/空 key_id 视为 legacy-v1（§6.4.4）；只做归一化，不在此选钥。 */
+    private static String normalizeKid(String kid) {
+        return kid == null || kid.isEmpty() ? SigningKeyRing.LEGACY_KID : kid;
     }
 
     public CompiledBundle fromJson(String json) {
@@ -117,7 +131,8 @@ public class BundleBuilder {
                     root.path("diagnosticsDigest").asText(),
                     root.path("diagnostics"),
                     root.path("capabilities"),
-                    root.path("signature").asText());
+                    root.path("signature").asText(),
+                    normalizeKid(root.path("key_id").asText(null)));
         } catch (Exception e) {
             throw new IllegalStateException("parse bundle failed", e);
         }

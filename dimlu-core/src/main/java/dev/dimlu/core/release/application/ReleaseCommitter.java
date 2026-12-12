@@ -35,14 +35,15 @@ public class ReleaseCommitter {
     public boolean commit(String idempotencyKey, String requestHash, UUID appId, UUID revisionId,
                           String bundleKey, long bundleSize, String irFormat, String compilerVersion,
                           String schemaHash, String diagnosticsDigest, String diagnosticsJson,
-                          String signature, UUID releaseId, long releaseNo) {
+                          String signature, String keyId, UUID releaseId, long releaseNo) {
         IdempotencyRecord rec = new IdempotencyRecord(UUID.randomUUID(), ReleaseService.SCOPE, idempotencyKey,
                 requestHash, releaseId, "in_progress", Instant.now().plusSeconds(86400));
         boolean inserted = idem.tryInsert(rec);
         if (!inserted) return false;
+        // 同一事务写入 signature 与 key_id（§6.4.2）：两者必须成对落库，不允许只写其一。
         Release release = new Release(releaseId, appId, releaseNo, revisionId, bundleKey, bundleSize,
                 irFormat, compilerVersion, schemaHash, diagnosticsDigest, diagnosticsJson, signature,
-                idempotencyKey, Instant.now());
+                keyId, idempotencyKey, Instant.now());
         releases.insert(release);
         idem.complete(ReleaseService.SCOPE, idempotencyKey, releaseId);
         return true;

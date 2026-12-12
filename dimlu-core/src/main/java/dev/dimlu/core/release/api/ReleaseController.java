@@ -56,7 +56,8 @@ public class ReleaseController {
                 "releaseNo", result.releaseNo(),
                 "bundleKey", result.bundleKey(),
                 "irFormat", result.irFormat(),
-                "compilerVersion", result.compilerVersion())));
+                "compilerVersion", result.compilerVersion(),
+                "keyId", result.keyId())));
     }
 
     @GetMapping("/{releaseNo}")
@@ -73,7 +74,8 @@ public class ReleaseController {
                 "irFormat", r.irFormat(),
                 "diagnosticsDigest", r.diagnosticsDigest(),
                 "capabilities", readJson(r.capabilitiesJson()),
-                "activated", activated));
+                "activated", activated,
+                "keyId", r.keyId()));
     }
 
     @GetMapping("/{releaseNo}/bundle")

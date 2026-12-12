@@ -42,6 +42,8 @@ public class ReleaseDo {
     @TableField(value = "capabilities", typeHandler = JsonbStringTypeHandler.class)
     private String capabilities;
     private String signature;
+    @TableField("key_id")
+    private String keyId;
     @TableField("idempotency_key")
     private String idempotencyKey;
     @TableField("created_at")
@@ -77,6 +79,8 @@ public class ReleaseDo {
     public void setCapabilities(String capabilities) { this.capabilities = capabilities; }
     public String getSignature() { return signature; }
     public void setSignature(String signature) { this.signature = signature; }
+    public String getKeyId() { return keyId; }
+    public void setKeyId(String keyId) { this.keyId = keyId; }
     public String getIdempotencyKey() { return idempotencyKey; }
     public void setIdempotencyKey(String idempotencyKey) { this.idempotencyKey = idempotencyKey; }
     public Instant getCreatedAt() { return createdAt; }

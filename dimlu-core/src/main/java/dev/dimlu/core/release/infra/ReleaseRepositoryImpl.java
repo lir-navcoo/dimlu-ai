@@ -1,6 +1,7 @@
 package dev.dimlu.core.release.infra;
 // SECURITY-WAIVER E33: 幂等键冲突（同 key 不同 requestHash）由 ReleaseService/DraftImportService 返回 409 conflict；本文件为 DTO/DO/端口，不含请求处理。
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -34,6 +35,7 @@ public class ReleaseRepositoryImpl implements ReleaseRepository {
         d.setDiagnosticsDigest(release.diagnosticsDigest());
         d.setCapabilities(release.capabilitiesJson());
         d.setSignature(release.signature());
+        d.setKeyId(release.keyId());
         d.setIdempotencyKey(release.idempotencyKey());
         mapper.insert(d);
         return release;
@@ -54,10 +56,15 @@ public class ReleaseRepositoryImpl implements ReleaseRepository {
         return Optional.ofNullable(mapper.selectByIdempotencyKey(key)).map(ReleaseRepositoryImpl::toDomain);
     }
 
+    @Override
+    public List<String> findDistinctKeyIds() {
+        return mapper.selectDistinctKeyIds();
+    }
+
     private static Release toDomain(ReleaseDo d) {
         return new Release(d.getId(), d.getAppId(), d.getReleaseNo(), d.getRevisionId(), d.getBundleKey(),
                 d.getBundleSize(), d.getIrFormat(), d.getCompilerVersion(), d.getSchemaHash(),
-                d.getDiagnosticsDigest(), d.getCapabilities(), d.getSignature(), d.getIdempotencyKey(),
-                d.getCreatedAt());
+                d.getDiagnosticsDigest(), d.getCapabilities(), d.getSignature(), d.getKeyId(),
+                d.getIdempotencyKey(), d.getCreatedAt());
     }
 }

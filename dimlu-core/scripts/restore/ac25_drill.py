@@ -74,6 +74,8 @@ def environment(pg, redis, rust, tenant, user, secret, creds, password):
         'DIMLU_RUSTFS_ACCESS_KEY': creds['RUSTFS_ACCESS_KEY'],
         'DIMLU_RUSTFS_SECRET_KEY': creds['RUSTFS_SECRET_KEY'],
         'DIMLU_P1_TENANT_ID': tenant, 'DIMLU_P1_USER_ID': user, 'DIMLU_P1_SIGNING_SECRET': secret,
+        # P0-A：演练内备份/恢复同一 kid，保证恢复后历史 bundle 验签不失效。
+        'DIMLU_P1_SIGNING_ACTIVE_KID': 'drill-v1',
     }
 
 

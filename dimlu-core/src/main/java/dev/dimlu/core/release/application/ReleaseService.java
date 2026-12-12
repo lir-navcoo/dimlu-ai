@@ -78,7 +78,7 @@ public class ReleaseService {
     }
 
     public record CreateResult(UUID releaseId, long releaseNo, String bundleKey, String irFormat,
-                               String compilerVersion) {}
+                               String compilerVersion, String keyId) {}
 
     public CreateResult create(UUID appId, String idempotencyKey, UUID revisionId) {
         if (apps.findById(appId).isEmpty()) throw BusinessException.notFound();
@@ -125,7 +125,8 @@ public class ReleaseService {
         UUID releaseId = UUID.randomUUID();
         boolean committed = committer.commit(idempotencyKey, requestHash, appId, revision.id(), bundleKey,
                 size, compiled.irFormat(), compiled.compilerVersion(), compiled.schemaHash(),
-                compiled.diagnosticsDigest(), compiled.diagnosticsJson(), bundle.signature(), releaseId, releaseNo);
+                compiled.diagnosticsDigest(), compiled.diagnosticsJson(), bundle.signature(),
+                bundle.keyId(), releaseId, releaseNo);
         if (!committed) {
             // 并发下另一请求已占用 key：读取 winner 判定（同体返回、异体 409）
             IdempotencyRecord winner = idem.find(SCOPE, idempotencyKey).orElseThrow(BusinessException::notFound);
@@ -133,11 +134,12 @@ public class ReleaseService {
                 throw BusinessException.conflict(Map.of("currentVersion", "duplicate key"));
             }
             if (winner.responseRef() == null) return new CreateResult(releaseId, releaseNo, bundleKey,
-                    compiled.irFormat(), compiled.compilerVersion());
+                    compiled.irFormat(), compiled.compilerVersion(), bundle.keyId());
             return releases.findById(winner.responseRef()).map(this::toResult)
                     .orElseThrow(BusinessException::notFound);
         }
-        return new CreateResult(releaseId, releaseNo, bundleKey, compiled.irFormat(), compiled.compilerVersion());
+        return new CreateResult(releaseId, releaseNo, bundleKey, compiled.irFormat(),
+                compiled.compilerVersion(), bundle.keyId());
     }
 
     public Release get(UUID appId, long releaseNo) {
@@ -187,7 +189,8 @@ public class ReleaseService {
     /** fromJson 的 .path() 宽松取值：用内容寻址 key 复核结构完整性后再验签。 */
     private CompiledBundle decodeAndVerify(byte[] bytes, Release release) {
         CompiledBundle bundle = bundles.fromJson(new String(bytes, StandardCharsets.UTF_8));
-        bundles.verify(bundle, release.schemaHash());
+        // release 行是 kid 权威源；HIT 与回源走同一条验签，坏值仅删精确 key 后回源（§6.4.2）。
+        bundles.verify(bundle, release.schemaHash(), release.keyId());
         if (!CanonicalJson.constantEquals(bundles.bundleKey(bundle), release.bundleKey())) {
             throw BusinessException.validation(java.util.List.of(
                     new dev.dimlu.core.common.json.StructuralValidator.Issue(
@@ -197,6 +200,7 @@ public class ReleaseService {
     }
 
     private CreateResult toResult(Release r) {
-        return new CreateResult(r.id(), r.releaseNo(), r.bundleKey(), r.irFormat(), r.compilerVersion());
+        return new CreateResult(r.id(), r.releaseNo(), r.bundleKey(), r.irFormat(),
+                r.compilerVersion(), r.keyId());
     }
 }

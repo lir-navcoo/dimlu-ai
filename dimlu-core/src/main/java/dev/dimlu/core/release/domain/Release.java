@@ -18,6 +18,8 @@ public record Release(
         String diagnosticsDigest,
         String capabilitiesJson,
         String signature,
+        /** 签发/验签用 kid（§3.6）；与 bundle.key_id 同事务写入，不参与 bundle_key。 */
+        String keyId,
         String idempotencyKey,
         Instant createdAt) {
 }

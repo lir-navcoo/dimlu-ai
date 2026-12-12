@@ -17,6 +17,7 @@
         <result property="diagnosticsDigest" column="diagnostics_digest"/>
         <result property="capabilities" column="capabilities" typeHandler="dev.dimlu.core.common.config.JsonbStringTypeHandler"/>
         <result property="signature" column="signature"/>
+        <result property="keyId" column="key_id"/>
         <result property="idempotencyKey" column="idempotency_key"/>
         <result property="createdAt" column="created_at"/>
         <result property="updatedAt" column="updated_at"/>
@@ -25,7 +26,7 @@
 
     <sql id="cols">
         id, tenant_id, app_id, release_no, revision_id, bundle_key, bundle_size, ir_format,
-        compiler_version, schema_hash, diagnostics_digest, capabilities, signature, idempotency_key,
+        compiler_version, schema_hash, diagnostics_digest, capabilities, signature, key_id, idempotency_key,
         created_at, updated_at, deleted_at
     </sql>
 
@@ -35,5 +36,12 @@
 
     <select id="selectByIdempotencyKey" resultMap="releaseMap">
         SELECT <include refid="cols"/> FROM release WHERE idempotency_key = #{key}
+    </select>
+
+    <!-- 启动覆盖检查：只取 kid，不取签名/密钥材料（§6.4.3）；TenantLineConfig 自动注入 tenant 条件。
+         E10 说明：此处刻意不加 LIMIT —— 覆盖检查必须遍历全部 kid，截断会漏检不可验签的历史 release；
+         结果集上界是签名密钥 kid 台账规模（个位数），不面向客户端、不分页。 -->
+    <select id="selectDistinctKeyIds" resultType="string">
+        SELECT DISTINCT key_id FROM release WHERE deleted_at IS NULL
     </select>
 </mapper>

@@ -24,6 +24,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import dev.dimlu.core.common.api.BusinessException;
 import dev.dimlu.core.common.config.DimluProperties;
+import dev.dimlu.core.common.config.SigningKeyRing;
 import dev.dimlu.core.common.context.TenantContext;
 import dev.dimlu.core.release.application.BundleBuilder;
 import dev.dimlu.core.release.application.BundleCacheStats;
@@ -95,9 +96,10 @@ class BundleCacheTest {
         JsonNode ir = mapper.readTree("{\"screen\":{\"id\":\"root\"}}");
         compiled = new CompileGatePort.CompileResult("application-schema@0.1", ir.toString(),
                 "schema-hash-cache", "structural-1.0", "diag-digest", List.of(), "[]");
-        bundles = new BundleBuilder(new DimluProperties() {{
-            setSigningSecret("integration-test-secret-0001");
-        }});
+        bundles = new BundleBuilder(new SigningKeyRing(new DimluProperties() {{
+            setSigningActiveKid("cache-v1");
+            setSigningSecret("integration-test-secret-0001-abcdefgh");
+        }}));
         source = bundles.build(compiled, ir);
         goodBytes = bundles.toJson(source).getBytes(StandardCharsets.UTF_8);
         bundleKey = bundles.bundleKey(source);
@@ -106,7 +108,7 @@ class BundleCacheTest {
 
         Release release = new Release(UUID.randomUUID(), appId, 1L, revisionId, bundleKey,
                 goodBytes.length, "application-schema@0.1", "structural-1.0", "schema-hash-cache",
-                "diag-digest", "[]", source.signature(), "idem-cache", Instant.now());
+                "diag-digest", "[]", source.signature(), source.keyId(), "idem-cache", Instant.now());
         releases = new Fakes.FakeReleases();
         releases.insert(release);
 

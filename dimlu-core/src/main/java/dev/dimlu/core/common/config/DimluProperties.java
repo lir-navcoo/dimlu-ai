@@ -19,8 +19,18 @@ public class DimluProperties {
     @NotNull
     private UUID userId;
 
+    /** 当前签发 kid（P0-A / §6.4.3）；格式与熵由 SigningKeyRing 启动时校验。 */
+    private String signingActiveKid;
+
+    /** active kid 对应的 HMAC 密钥（沿用原名，语义收窄为当前主密钥）。 */
     @NotBlank
     private String signingSecret;
+
+    /** 仅用于验签的 accepted 映射，JSON 对象字符串，默认 {}。 */
+    private String signingAcceptedKeys = "{}";
+
+    /** 启动覆盖检查开关；生产恒开，测试 profile 关闭。 */
+    private boolean signingCoverageCheckOnStartup = true;
 
     private Compile compile = new Compile();
     private Storage storage = new Storage();
@@ -29,8 +39,16 @@ public class DimluProperties {
     public void setTenantId(UUID tenantId) { this.tenantId = tenantId; }
     public UUID getUserId() { return userId; }
     public void setUserId(UUID userId) { this.userId = userId; }
+    public String getSigningActiveKid() { return signingActiveKid; }
+    public void setSigningActiveKid(String signingActiveKid) { this.signingActiveKid = signingActiveKid; }
     public String getSigningSecret() { return signingSecret; }
     public void setSigningSecret(String signingSecret) { this.signingSecret = signingSecret; }
+    public String getSigningAcceptedKeys() { return signingAcceptedKeys; }
+    public void setSigningAcceptedKeys(String signingAcceptedKeys) { this.signingAcceptedKeys = signingAcceptedKeys; }
+    public boolean isSigningCoverageCheckOnStartup() { return signingCoverageCheckOnStartup; }
+    public void setSigningCoverageCheckOnStartup(boolean signingCoverageCheckOnStartup) {
+        this.signingCoverageCheckOnStartup = signingCoverageCheckOnStartup;
+    }
     public Compile getCompile() { return compile; }
     public void setCompile(Compile compile) { this.compile = compile; }
     public Storage getStorage() { return storage; }

@@ -7,13 +7,14 @@
   <!--
     版本锚定（P1-SPEC.md §0.2）：全部写死 GA 版本，禁止 latest / RELEASE / +。
     选定日期 2026-11-29；依据 JDK 21.0.13 / Maven 3.9.16 本机已装。
-    Spring Cloud BOM 由本次开工锁定为 2024.0.3（与 Spring Boot 3.4.x 对齐），
-    待架构师补 ADR-0005 记录（见 P1-SPEC 实现注记）。
+    Spring Cloud BOM 锁定为 2025.0.3（Northfields 线，与 Spring Boot 3.5.x 对齐；
+    依据 spring-cloud-release Wiki Supported-Versions 兼容矩阵），
+    待架构师补 ADR-0007 记录（见 P1-SPEC §0.2；ADR-0005 本轮用于签名密钥治理）。
   -->
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>3.4.13</version>
+    <version>3.5.14</version>
     <relativePath/>
   </parent>
 
@@ -26,9 +27,12 @@
   <properties>
     <java.version>21</java.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <spring-cloud.version>2024.0.3</spring-cloud.version>
+    <!-- 显式覆盖 Boot 3.5.14 BOM 管理的 10.1.54：OSV 14 条公告（含 CRITICAL CVE-2026-43515），
+         10.1.59 为同一 10.1 minor 线 patch 级且 OSV 0 条；边界规则见 outputs/p0c-key-id/README-evidence.md。 -->
+    <tomcat.version>10.1.59</tomcat.version>
+    <spring-cloud.version>2025.0.3</spring-cloud.version>
     <mybatis-plus.version>3.5.14</mybatis-plus.version>
-    <postgresql.version>42.7.7</postgresql.version>
+    <postgresql.version>42.7.15</postgresql.version>
     <aws-sdk.version>2.29.29</aws-sdk.version>
     <json-schema-validator.version>1.5.9</json-schema-validator.version>
   </properties>

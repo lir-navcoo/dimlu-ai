@@ -84,9 +84,11 @@ class PublishChainTest {
                 return new CapabilitySnapshot(Map.of(), true);
             }
         };
-        bundles = new BundleBuilder(new dev.dimlu.core.common.config.DimluProperties() {{
-            setSigningSecret("integration-test-secret-0001");
-        }});
+        bundles = new BundleBuilder(new dev.dimlu.core.common.config.SigningKeyRing(
+                new dev.dimlu.core.common.config.DimluProperties() {{
+                    setSigningActiveKid("test-v1");
+                    setSigningSecret("integration-test-secret-0001-abcdefgh");
+                }}));
         ReleaseCommitter committer = new ReleaseCommitter(releases, apps, idem);
         revisionService = new RevisionService(revisions, drafts, apps, gate);
         releaseService = new ReleaseService(releases, revisions, apps, idem, gate, store, bundles, probe, committer);
@@ -149,10 +151,17 @@ class PublishChainTest {
         assertNotNull(stored);
         assertEquals(stored.length, committed.bundleSize());
 
+        // AC-27：release 与 bundle 同 kid，且 kid 不参与 bundle_key。
+        assertEquals("test-v1", rel.keyId());
+        assertEquals("test-v1", committed.keyId());
+        String storedJson = new String(stored, java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(storedJson.contains("\"key_id\":\"test-v1\""));
+
         // bundle 可读且签名校验通过
         var bundle = releaseService.bundle(app.id(), 1L);
         assertEquals(rev.schemaHash(), bundle.schemaHash());
         assertEquals("application-schema@0.1", bundle.irFormat());
+        assertEquals("test-v1", bundle.keyId());
 
         // Pointer 切换
         var ptr = pointerService.switchTo(app.id(), rel.releaseId(), 1L);

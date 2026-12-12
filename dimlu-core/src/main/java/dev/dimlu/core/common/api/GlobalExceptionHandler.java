@@ -22,6 +22,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiResponse<Object>> handleBusiness(BusinessException ex) {
         Object data = ex.data() == null ? Map.of() : ex.data();
+        // §4.3 契约：校验类错误对外统一为 data.issues；内部仍用 List<Issue> 承载，
+        // 归一化只在这个公共边界做一次，避免每个抛错点各写一种形状。
+        if (data instanceof List<?> issues) {
+            data = Map.of("issues", issues);
+        }
         return ResponseEntity.status(ex.httpStatus())
                 .body(ApiResponse.fail(ex.error(), ex.getMessage(), data));
     }

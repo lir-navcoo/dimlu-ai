@@ -10,6 +10,7 @@ dist-release/
 dimlu-core/target/
 .env
 dimlu-core/.env
+__pycache__/
 # Keep raw recovery snapshots and their checksums local; retain text evidence.
 /evidence/p1/ac25-drill-*/*.tgz
 /evidence/p1/ac25-drill-*/*.tgz.sha256
