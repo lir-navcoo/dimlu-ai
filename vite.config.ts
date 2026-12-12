@@ -2,9 +2,25 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath } from 'node:url';
+import { monacoPurifyResolver } from './scripts/monaco-purify.ts';
+
+const createMonacoPurifyResolver = () => monacoPurifyResolver(fileURLToPath(new URL('.', import.meta.url)));
+
+const proxyEnabled = process.env.DIMLU_DEV_API_PROXY === '1';
+const proxyTarget = process.env.DIMLU_DEV_API_TARGET;
+if (proxyEnabled) {
+  const target = proxyTarget ? new URL(proxyTarget) : null;
+  if (!target || target.protocol !== 'http:' || target.hostname !== '127.0.0.1' || !target.port || target.port === '8080')
+    throw new Error('启用 API dev proxy 时必须设置 DIMLU_DEV_API_TARGET=http://127.0.0.1:<隔离端口>，且不可使用 8080');
+}
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [createMonacoPurifyResolver(), react(), tailwindcss()],
+  optimizeDeps: { rolldownOptions: { plugins: [createMonacoPurifyResolver()] } },
+  worker: { plugins: () => [createMonacoPurifyResolver()] },
+  ...(proxyEnabled
+    ? { server: { proxy: { '/api/v1': { target: proxyTarget, changeOrigin: false } } } }
+    : {}),
   build: {
     rolldownOptions: {
       input: {
