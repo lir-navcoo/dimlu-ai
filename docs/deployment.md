@@ -127,7 +127,7 @@ Java→node 超时为**固定值**：连接 1s / 读取 3s（P3-SPEC §7.1，AC-
 - 前端 baseUrl：client.ts 默认 `/api/v1`（相对路径），Nginx `location /api/` 原样反代即匹配，无需改前端。
 - 前端路由为自研 history 路由（`/{appId}/workbench`、`/apps`、`/login`），Nginx `try_files ... /index.html` SPA 回退。
 - `/assets/` 指纹资源长缓存；`index.html` no-cache（发版即生效）。
-- `client_max_body_size 8m`：nginx 放行至 8m 使 >1m 草稿 PUT 到达后端（大草稿保存不受限，仅 node 模式冻结/发布受影响）；后端 2MB 结构化 413 属已定案已知差距（P3-SPEC §9 坑 7），暂由文档预警兜底。Nginx 默认 1m 会抢先返回无 envelope 的 HTML 413，破坏前端错误处理——必须显式放大。
+- `client_max_body_size 8m`：nginx 放行至 8m 使 >1m 草稿 PUT 到达后端（大草稿保存**不受 2MB 限制，但 >8m 仍被 nginx 兜底拦截且同样无信封**，仅 node 模式冻结/发布受影响）；后端 2MB 结构化 413 属已定案已知差距（P3-SPEC §9 坑 7），暂由文档预警兜底。Nginx 默认 1m 会抢先返回无 envelope 的 HTML 413，破坏前端错误处理——必须显式放大。
 - 镜像 tag 全部锚定：nginx:1.28.0 / maven:3.9-eclipse-temurin-21 / eclipse-temurin:21-jre / node:22.23.4-slim / postgres:16.16 / redis:7.4.12 / rustfs:1.0.7。
 - dimlu-core/Dockerfile 为 multi-stage：maven 构建（依赖走 BuildKit `~/.m2` cache mount，首次构建约 40min，二次构建走缓存）→ 21-jre 运行（非 root，UID 10001）。
 - nginx healthcheck 用 `curl /nginx-health`（nginx:1.28.0 debian 版自带 curl）。
