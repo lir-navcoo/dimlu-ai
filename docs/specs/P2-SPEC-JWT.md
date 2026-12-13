@@ -467,6 +467,7 @@ ADR-0005 的 kid + accepted 机制服务于「历史 bundle 不可变、必须�
 | 2026-12-13 | 新增 §7.5（jwt 模式启动覆盖检查的租户来源：从 users 表解析、按 distinct tenant_id 逐租户迭代、空表 fail-fast、临时上下文 finally 清理）与 AC-JWT-24；「jwt 模式跳过覆盖检查」候选否决（ADR-0005 决策 4 核心语义不弱化） | QA P0-P2JWT-1（启动崩溃实证 `outputs/p2jwt-acceptance/p0-p2jwt-1-startup-crash-evidence.log`）；架构师高见远按契约签发权签发 |
 | 2026-12-13 | 附录 A 实现注记（实现工程师 贝洛奇；仅补实现事实，不改契约字段） | 实现批 P2JWT-B |
 | 2026-12-13 | 附录 A.5 补记 P0-P2JWT-2 修复：重用检测全家吊销改经 RefreshRevocationService 独立事务（REQUIRES_NEW）持久化 | 实现批 P2JWT-B 修复 |
+| 2026-12-13 | 附录 A.5 补双分支语义注记：refresh 并发竞速的两种契约合法交织（真同时竞速不全家吊销 / 败者读到已轮换行按 §4.2 #17 全家吊销且持久化），修复提交 `0925dc3`，QA 复验证据 `outputs/p2jwt-acceptance/recheck-round/` | QA 复验轮；架构师 高见远 |
 
 ---
 
@@ -500,6 +501,17 @@ env 模式无 JWT 密钥（§7.3「忽略」）→ `JwtCodec` 诚实标记不可
 轮换用条件更新守卫（`UPDATE ... WHERE rotated_at IS NULL AND revoked_at IS NULL`）。并发双请求同持一 token：胜者轮换成功；败者 markRotated 影响 0 行 → 401 `revoked_session`，**不触发全家吊销**（避免误伤胜者的新会话）。旧值「非竞速」的重用（轮换完成后旧值再现）按契约触发全家吊销。全家吊销 SQL 严格按契约只覆盖 `revoked_at IS NULL AND rotated_at IS NULL AND expires_at > now()` 的行（已轮换行由 rotated_at 自身失效）。
 
 **P0-P2JWT-2 修复（2026-12-13）**：全家吊销经 `RefreshRevocationService`（`@Transactional(propagation = REQUIRES_NEW)`）**独立事务提交**——即使 `AuthService.refresh` 的外层事务因 401 异常回滚，吊销行仍持久化。不用 `noRollbackFor`（会把 refresh 内其他本该回滚的写一并保留）。回归测试 `AuthRevocationTxTest` 用真实 Spring 事务代理 + 可回滚内存仓储复现原缺陷（变异验证：移除 REQUIRES_NEW 即失败）；真库 psql 佐证见 QA harness（`revoked_rows=3`、轮换产出 cookie 在全家吊销后 401）。
+
+**双分支语义注记（2026-12-13，架构师 高见远；QA 复验轮发现，防止未来实现者把其中一个分支误判为 bug）**
+
+refresh 轮换的并发竞速存在**两种契约合法的交织**，二者均与本 Spec 一致，DB 状态均与响应一致：
+
+| 分支 | 触发条件 | 结果 | 契约依据 |
+|---|---|---|---|
+| 分支 1：真同时竞速（败者 markRotated 影响行数 == 0） | 败者的条件更新尚未观察到已轮换行，与胜者物理并发，`UPDATE ... WHERE rotated_at IS NULL AND revoked_at IS NULL` 影响 0 行 | 败者 401 `revoked_session`，**不**全家吊销（避免误伤胜者刚轮换出的新会话），胜者存活 | 附录 A.5 第一段保护语义；§5.4 轮换守卫 |
+| 分支 2：败者读到已轮换行 | 败者读 token_hash 命中行时 `rotated_at` 已被胜者置非 NULL（串行化时序） | 命中重用检测 → 按契约全家吊销且**持久化**（REQUIRES_NEW，`0925dc3` 修复），401 `revoked_session` | §4.2 #17 重用检测细则；P0-P2JWT-2 修复 |
+
+两分支都是**契约合法实现**，不是不一致：分支 1 是竞速窗口内条件更新守卫的直接语义，分支 2 是 §4.2 #17 重用检测的完整语义。QA 复验两轮各命中一种，两个分支的 DB 状态与响应均一致核验通过。P0-P2JWT-2 的「401-静默回滚」缺陷形态（响应 401 但吊销未持久化）在本双分支语义下已不可能再出现。证据位置：`outputs/p2jwt-acceptance/recheck-round/`。
 
 ### A.6 双模式分派与 /internal/**（§7.1 / §4.3）
 
