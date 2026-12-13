@@ -75,7 +75,8 @@ java -jar target/dimlu-core.jar   # 或 mvn spring-boot:run
 |---|---|---|
 | `DIMLU_P3_COMPILE_MODE` | 否，默认 `structural` | `structural` = 现行为逐字节不变；`node` = 深度校验生效；非法取值启动失败 |
 | `DIMLU_P3_COMPILER_URL` | mode=node 时必填 | 如 `http://dimlu-compiler:9100`；缺失/非法启动失败；mode=structural 时不校验 |
-| `DIMLU_P3_COMPILER_CONNECT_TIMEOUT_MS` / `DIMLU_P3_COMPILER_READ_TIMEOUT_MS` | 否 | 默认 1000 / 3000（§7.1 超时预算，不调大于 3s 的读取超时） |
+
+Java→node 超时为**固定值**：连接 1s / 读取 3s（P3-SPEC §7.1，AC-12 已锁 compile ≤3s），按 §15.2 写死在 `application.yml`，**无 env 调节口**——设置 `DIMLU_P3_COMPILER_*_TIMEOUT_MS` 类变量不会生效，如需调整走发版。
 
 切换方式：改 env + 重启 Java，无 API/前端/DB 变更。node 挂掉时 fail-closed（见 §6），**没有自动降级回 structural 的路径**。
 
