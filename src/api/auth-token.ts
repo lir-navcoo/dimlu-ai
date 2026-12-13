@@ -52,6 +52,11 @@ export function clearAccessToken(): void {
   accessToken = null;
 }
 
+/** 是否存在会话（内存 access token）；jwt 模式下登出入口据此显隐，env 模式恒为 false。 */
+export function hasSession(): boolean {
+  return accessToken !== null;
+}
+
 /** 登录成功后的回跳地址（§6.3）；写入时机 = 跳登录前。 */
 export const AUTH_RETURN_TO_KEY = 'dimlu.auth.return-to';
 

@@ -89,6 +89,7 @@ import { applicationRoutePath } from '../packages/runtime/router';
 import { applicationIdFromLocation } from '../packages/runtime/router';
 import { resolveRoute, workspaceState, isPublishedWorkbench, type WorkspaceState } from './router';
 import { LoginPage } from './ui/LoginPage';
+import { LogoutButton } from './ui/LogoutButton';
 import { createReleaseApi, defaultBundleLoader } from './api/release';
 import { createAppApi } from './api/app';
 import { createPublishWorkflow } from './api/publish';
@@ -1213,6 +1214,7 @@ function Workbench({
                 <span>运行</span>
               </Button>
             </Tip>
+            <LogoutButton />
           </nav>
         </header>
         {onSaveRemoteDraft && (
