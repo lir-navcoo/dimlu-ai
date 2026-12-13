@@ -178,8 +178,8 @@ P1-SPEC §6.2 注释里的「P3: application-plan@1」**本批不兑现**：ir �
 | hash/digest | **node 不返回 schemaHash/diagnosticsDigest/ir 字节**——Java 拿 `document` 自己 canonical + sha256 | `CanonicalJson` 必须保持 Java 唯一实现（P1 §6.3 能力缝红线）；node 返回这些字段 = 第二套 canonical 实现，禁止 |
 | `irFormat`/`compilerVersion` | node 声明，Java 原样写入 CompileResult → revision/release 行 | 版本溯源由语义权威自己声明 |
 | 诊断结构 | `{path, code, message}`，path 为 JSON Pointer | 与 P1 §4.3 issue 契约同构，前端/日志零适配 |
-| 请求体上限 | 2MB，超限 HTTP 413（P1 §0.3 草稿 <1MB，2 倍余量） | 显式失败，不截断 |
-| 服务错误 | 形状非法 → 400；内部异常 → 500 `{ok:false,error:"internal"}`（不回显堆栈） | Java 侧统一映射为 `COMPILE_GATE_UNAVAILABLE`（§7） |
+| 请求体上限 | 2MB，超限 HTTP 413（P1 §0.3 草稿 <1MB，2 倍余量）。**定案 A（2026-12-14，QA F4）：此上限是 compiler 端点的传输保护，不是产品级文档上限——Java/structural 模式无文档大小检查属如实描述，不是缺陷**；由此产生的双模式接受集不一致（structural 放行的 >2MB 文档切 node 后冻结/发布 503）为**已登记已知差距**（§9 已知坑 7，附重启触发条件） | 显式失败，不截断；MVP 阶段不为假设性场景付契约变更 + 全量回归 + 存量重启的代价（QA/运维/主理人三方一致倾向） |
+| 服务错误 | 形状非法 → 400；内部异常 → 500 `{ok:false,error:"internal"}`（不回显堆栈）；请求体超限 → 413 | Java 侧统一映射为 `COMPILE_GATE_UNAVAILABLE`（§7.2 fail-closed 维持原样）。**定案 A：compiler 413 被 fail-closed 吞成 503 的语义错标为已接受的 MVP 已知差距（§9 坑 7），本批不做 413 透传分支**；触发条件命中后回本文件按方案 B（前置检查 + 透传）重签 |
 
 ### 5.3 `GET /internal/compile/health`（编排健康检查）
 
@@ -281,6 +281,7 @@ compile(document):
 4. **发布守卫漏改**：`ReleaseService:105` 硬编码 `structural-pass`，node 模式冻结成功但发布必 422——这是实现批次**第一个**要改的点，验收 AC-10 直接覆盖。
 5. **`deep-pass` 回切 structural**：node 模式冻结的 revision 若在 structural 模式实例上发布，守卫接受 `deep-pass` 吗？契约：**接受**（`deep-pass` 严格强于 `structural-pass`，且 ir 内容同构）；但 `compiler_version=node-0.1.0` 的 revision 在白名单里也放行——白名单按 compilerVersion 校验而非按本机模式，跨模式不产生孤儿数据。
 6. **compose 健康检查误判**：node 编译是 CPU 密集短任务，healthcheck 用 `/internal/compile/health`（不真编译），避免高峰期被误杀重启。
+7. **双模式文档大小接受集不一致（定案 A 登记，2026-12-14，QA F4）**：2MB 上限仅存在于 node compiler 请求体（§5.2 传输保护），Java/structural 无文档大小检查。后果：structural 放行的 >2MB 文档切 `compile.mode=node` 后，冻结/发布永远 503 `COMPILE_GATE_UNAVAILABLE`（compiler 413 被 fail-closed 吞掉，客户端错误被错标为服务不可用）。缓解：切 node 是显式运维操作，部署文档如实描述并要求切模式前预清理 >2MB 文档；真实业务文档 KB 级，2.6MB 为测试极端（QA/运维/主理人三方一致倾向 A）。**重启触发条件（满足其一必须回本文件按方案 B 重签：Java 冻结/发布前置检查 + NodeCompileGate 413 透传为 413 结构化信封）**：a) node 模式将成为默认稳态；b) 真实文档规模接近上限（如 P95 序列化体积 > 512KB）；c) 出现多租户/批量模式切换等不可逐租户人工预清理的场景；d) 503 语义错标产生真实客诉或排障混淆。
 
 ---
 
@@ -451,3 +452,4 @@ dimlu:
 |---|---|---|---|
 | 2026-12-13 | 初版契约签发；主理人确认（§12 五项按倾向签定，契约锁定） | 高见远 / 主理人 | 契约 |
 | 2026-12-13 | §5.4 注记 + AC-14 判定标准修订：接受「import 整个 `src/materials.tsx`」为合规实现（语义权威复用优先于 import 面最小化）；contract-only 搬移登记为「不做」，触发条件与搬移设计留痕（§5.4 注记第 4 条）。缘由：QA P3-E 验收 P1 级发现——原稿「只 import extendedContracts」与 P3-B 实际实现（`dimlu-compiler/src/compile.ts:4` import 整个 materials.tsx）字面不符，且原稿合规替代路径（搬移）与 §10/§14 前端零 diff 契约互斥；两条硬约束（零 diff / 零漂移）冲突时牺牲软约束（import 面）。功能性无变更：46/46 golden 对拍全等（`outputs/p3-acceptance/`），QA 独立复核通过 | 高见远 | 活规格修订（判定标准澄清，不改字段） |
+| 2026-12-14 | 双模式文档大小语义定案（QA F4，三方意见 QA/运维/主理人均倾向 A，架构师签发）：**2MB 上限定性为 node compiler 端点传输保护，不是产品级文档上限——Java/structural 无检查属如实描述；不做 Java 前置检查、不做 413 透传（方案 B 的优雅性不值得 MVP 回归成本）**。已知差距登记 §9 已知坑 7 并附四个重启触发条件（node 变默认 / P95>512KB / 多租户批量切换 / 503 错标产生客诉）。§5.2 两行澄清 + §9 坑 7，不改任何契约字段，零代码变更；AC-08/AC-12 原文继续成立（compiler >2MB → 413、非 200 → 503 均为实现真值）。部署文档 deployment.md §6/§10.1 由运维按定案同步（切 node 前预清理 >2MB 文档写入操作步骤） | 高见远（定案） | 活规格修订（定性澄清，不改字段） |

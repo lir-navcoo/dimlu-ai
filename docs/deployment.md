@@ -86,7 +86,7 @@ Java→node 超时为**固定值**：连接 1s / 读取 3s（P3-SPEC §7.1，AC-
 |---|---|---|
 | 冻结/发布返回 503 `COMPILE_GATE_UNAVAILABLE`，编辑、草稿保存、已发布应用读取**正常** | node 编译服务不可用，fail-closed 拒绝写路径（ADR-0009 决定 5，设计行为非故障误报） | `docker compose ps` 看 dimlu-compiler 是否 healthy → `docker compose logs dimlu-compiler` → `docker compose restart dimlu-compiler`；恢复后**用户重按发布**（无自动重试是契约，避免 3s 等待放大成 9s 卡顿，§7.2） |
 | Java 启动即退出，日志 `COMPILER_PROBE {"ok":false,...}` | 启动探测 3 次失败：URL 配错 / compiler 未构建 / 未就绪 | 核对 `DIMLU_P3_COMPILER_URL` 与 compose 服务名拼写（`dimlu-compiler`），确认镜像已构建（§3 步骤 2） |
-| 发布/冻结 413 | 文档超 2MB 上限（§5.2） | 拆分页面/资源，属正常拒绝，不调大上限 |
+| 发布/冻结超 2MB 文档 | **定案（F4 方案 A，P3-SPEC §9 坑 7 已登记为已接受差距）**：structural 模式无上限拦截，冻结/发布 201 通过（Java 侧无 2MB 检查）；node 模式 compiler 413 → Java fail-closed → 503 `COMPILE_GATE_UNAVAILABLE`（core 日志 `reason=http status 413`）——**属已定案已知差距，非故障误报** | 拆分页面/资源；切 node 模式前预清理 >2MB 文档；node 模式超限按 503 排查（看 core 日志 reason 区分 413 与真宕机） |
 | 冻结/发布 422 `VALIDATION_FAILED` + issues | 深度门禁正常拦截（悬空引用/编译不过/类型不匹配，issue code 与前端编辑器一致） | 按返回的 `path/code/message` 修文档；这是门禁在工作，不是故障 |
 | dimlu-compiler 反复重启 | healthcheck 连续失败或容器超 150MB 被 OOM kill | `docker compose logs`；`docker stats dimlu-compiler` 看内存；异常内存增长报架构侧回归 |
 
@@ -127,7 +127,7 @@ Java→node 超时为**固定值**：连接 1s / 读取 3s（P3-SPEC §7.1，AC-
 - 前端 baseUrl：client.ts 默认 `/api/v1`（相对路径），Nginx `location /api/` 原样反代即匹配，无需改前端。
 - 前端路由为自研 history 路由（`/{appId}/workbench`、`/apps`、`/login`），Nginx `try_files ... /index.html` SPA 回退。
 - `/assets/` 指纹资源长缓存；`index.html` no-cache（发版即生效）。
-- `client_max_body_size 8m`：后端自 enforce 2MB 上限并返回结构化 413；Nginx 默认 1m 会抢先返回无 envelope 的 HTML 413，破坏前端错误处理——必须显式放大。
+- `client_max_body_size 8m`：nginx 放行至 8m 使 >1m 草稿 PUT 到达后端（大草稿保存不受限，仅 node 模式冻结/发布受影响）；后端 2MB 结构化 413 属已定案已知差距（P3-SPEC §9 坑 7），暂由文档预警兜底。Nginx 默认 1m 会抢先返回无 envelope 的 HTML 413，破坏前端错误处理——必须显式放大。
 - 镜像 tag 全部锚定：nginx:1.28.0 / maven:3.9-eclipse-temurin-21 / eclipse-temurin:21-jre / node:22.23.4-slim / postgres:16.16 / redis:7.4.12 / rustfs:1.0.7。
 - dimlu-core/Dockerfile 为 multi-stage：maven 构建（依赖走 BuildKit `~/.m2` cache mount，首次构建约 40min，二次构建走缓存）→ 21-jre 运行（非 root，UID 10001）。
 - nginx healthcheck 用 `curl /nginx-health`（nginx:1.28.0 debian 版自带 curl）。
@@ -191,6 +191,8 @@ docker compose ps             # 6 服务全部 healthy
 | 5 | core 重启后首次 bundle 读偶发 `bundle_cache_degrade` WARN | Redis 连接池冷启动瞬时超时 | 按设计降级回源 S3，响应 200；后续读 12~28ms 无降级，不需处置 |
 | 6 | 宿主机 8080 被无关进程（Steam）占用 | 与部署无关（core 不发布宿主机端口） | 回环联调需临时映射时先 `netstat -ano` 查占 |
 | 7 | 降级冒烟的假阴性 | 重复冻结同一 draftVersion 走幂等路径返回 201，看起来像 fail-open | 必须先推进草稿到新版本（v2）再冻结，才会真触发编译门禁（503） |
+| 8 | **QA 验收 F1（2026-12-14 修复）**：部署时 `client_max_body_size 8m` 只写进了注释、指令漏配 | 1~2MB 草稿 PUT 被 nginx 默认 1m 上限抢答无信封 HTML 413，后端从未收到请求 | server 块补指令并重载（nginx -t + nginx -s reload）；复测 1.5MB/2.6MB PUT 均 200 到达后端 |
+| 9 | **QA 验收 F2（2026-12-14 修复）**：canvas-runtime.html 无 Cache-Control | 发版后旧入口 HTML 引用已删指纹资源 → 第二入口白屏 | 补 `location = /canvas-runtime.html { add_header Cache-Control "no-cache"; }`，curl -I 复测 no-cache |
 
 ### 10.5 冒烟结果（2026-12-14 全部通过）
 
