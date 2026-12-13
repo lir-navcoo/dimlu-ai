@@ -20,6 +20,8 @@ import dev.dimlu.core.release.domain.CompiledBundle;
 import dev.dimlu.core.release.domain.IdempotencyRecord;
 import dev.dimlu.core.release.domain.Release;
 import dev.dimlu.core.release.domain.ReleaseListItem;
+import dev.dimlu.core.release.port.BundleCache;
+import dev.dimlu.core.release.port.CompileGateContract;
 import dev.dimlu.core.release.port.CompileGatePort;
 import dev.dimlu.core.release.port.IdempotencyRepository;
 import dev.dimlu.core.release.port.BundleCache;
@@ -102,7 +104,9 @@ public class ReleaseService {
 
         Revision revision = revisions.findById(revisionId).orElseThrow(BusinessException::notFound);
         if (!revision.appId().equals(appId)) throw BusinessException.notFound();
-        if (!"structural-pass".equals(revision.gateResult())) {
+        // P3 契约 C5（AC-10）：守卫接受 gate_result ∈ {structural-pass, deep-pass}；其余仍 422 gate_failed。
+        // deep-pass 蕴含 structural 已通过（node 序列步骤 1 在前），接受不降门槛（§9.5）。
+        if (!CompileGateContract.isAcceptableGateResult(revision.gateResult())) {
             throw BusinessException.validation(java.util.List.of(new dev.dimlu.core.common.json.StructuralValidator.Issue(
                     "/gateResult", "gate_failed", "revision did not pass compile gate")));
         }

@@ -76,7 +76,16 @@ dimlu:
   # 启动覆盖检查生产恒开：任一非删除 release 的 kid 不在 active∪accepted 即拒绝启动。
   signing-coverage-check-on-startup: true
   compile:
-    mode: ${DIMLU_COMPILE_MODE:structural}   # P1 只支持 structural；P3 切 node
+    # P3-SPEC §8（env 名属部署契约）：DIMLU_COMPILE_MODE 已更名 DIMLU_P3_COMPILE_MODE（实现注记 §15）。
+    # 缺省 structural：存量部署升级零动作、行为逐字节不变（契约 C4）。
+    mode: ${DIMLU_P3_COMPILE_MODE:structural}
+    # node 编译服务 base URL（如 http://dimlu-compiler:9100）：mode=node 必填，缺失/非法启动失败（AC-02）；
+    # mode=structural 不校验（允许配置了但未启用，§8）。不生成 URL 默认值。
+    compiler-url: ${DIMLU_P3_COMPILER_URL:}
+    # Java→node 超时预算（§7.1 / AC-12）：连接 1s / 读取 3s，契约固定值写死（对齐 storage 超时写法），
+    # 不开 env 可调口，防止部署侧放宽破坏 AC-12 保证；node 内部 deadline 2.5s 由 sidecar 自守。
+    connect-timeout-ms: 1000
+    read-timeout-ms: 3000
   storage:
     endpoint: ${DIMLU_RUSTFS_ENDPOINT}
     access-key: ${DIMLU_RUSTFS_ACCESS_KEY}

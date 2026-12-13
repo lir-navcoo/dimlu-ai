@@ -57,4 +57,10 @@ public class BusinessException extends RuntimeException {
         return new BusinessException(ErrorCode.STORAGE_UNSUPPORTED, "required storage operation unavailable",
                 Map.of("unsupportedOperations", ops));
     }
+
+    /** P3-SPEC §7.2（契约 C6）：编译门禁不可用（fail-closed），data 恒为空对象，不透传 node 侧细节。 */
+    public static BusinessException compileGateUnavailable() {
+        return new BusinessException(ErrorCode.COMPILE_GATE_UNAVAILABLE,
+                ErrorCode.COMPILE_GATE_UNAVAILABLE.defaultMessage(), Map.of());
+    }
 }

@@ -8,6 +8,9 @@ public enum ErrorCode {
     NOT_FOUND(404, "资源不存在或不属于当前租户"),
     REVISION_CONFLICT(409, "版本冲突或幂等键重放体不同"),
     STORAGE_UNSUPPORTED(503, "对象存储必需操作不可用"),
+    // P3-SPEC §7.2（契约 C6）：fail-closed——node 编译服务不可达/超时/非 200/契约违约，
+    // 拒绝冻结与发布，绝不静默降级 structural；message 固定文案，不透传 node 侧细节。
+    COMPILE_GATE_UNAVAILABLE(503, "编译门禁服务不可用，冻结与发布已拒绝"),
     INTERNAL_ERROR(500, "内部错误");
 
     private final int httpStatus;

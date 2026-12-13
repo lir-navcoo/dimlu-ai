@@ -3,6 +3,7 @@ package dev.dimlu.core.release.infra;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -15,8 +16,11 @@ import dev.dimlu.core.release.port.CompileGatePort;
 /**
  * P1 结构门禁（§6.1 / AC-04）：只读导出的 draft-07 schema，无硬编码规则表，
  * 不重写 @dimlu/compiler。校验失败 422 + issues，不落库。
+ * P3（契约 C4）：structural 为缺省兜底 Bean（matchIfMissing，存量升级零动作）；
+ * compile.mode=node 时由 NodeCompileGate 接管 CompileGatePort。
  */
 @Component
+@ConditionalOnProperty(name = "dimlu.compile.mode", havingValue = "structural", matchIfMissing = true)
 public class StructuralCompileGate implements CompileGatePort {
 
     private final StructuralValidator validator;

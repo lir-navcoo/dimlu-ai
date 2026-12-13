@@ -15,21 +15,24 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import dev.dimlu.core.app.port.AppRepository;
 import dev.dimlu.core.common.api.BusinessException;
-import dev.dimlu.core.common.json.StructuralValidator;
 import dev.dimlu.core.draft.domain.Draft;
 import dev.dimlu.core.draft.port.DraftRepository;
+import dev.dimlu.core.release.port.CompileGateContract;
 import dev.dimlu.core.release.port.CompileGatePort;
 import dev.dimlu.core.revision.domain.Revision;
 import dev.dimlu.core.revision.port.RevisionRepository;
 
 /**
- * 冻结草稿为不可变 Revision（AC-06/07）。
+ * 冻结草稿为不可变 Revision（AC-06/07；P3 AC-07 gate_result 扩展）。
  * 只注入 DraftRepository / AppRepository / CompileGatePort，跨上下文走 port（§2.1）。
+ * gate_result 由 CompileResult.compilerVersion 推导（CompileGateContract，契约 C5）：
+ * node-0.1.0 -> deep-pass，structural-0.1.0 -> structural-pass；白名单按 compilerVersion 校验
+ * 而非按本机模式（§9.5，跨模式不产生孤儿数据）。
  */
 @Service
 public class RevisionService {
 
-    private static final Set<String> COMPILER_WHITELIST = Set.of(StructuralValidator.COMPILER_VERSION);
+    private static final Set<String> COMPILER_WHITELIST = CompileGateContract.ALLOWED_COMPILER_VERSIONS;
 
     private final RevisionRepository revisions;
     private final DraftRepository drafts;
@@ -74,11 +77,12 @@ public class RevisionService {
             throw BusinessException.badRequest(Map.of("issues", java.util.List.of(Map.of(
                     "path", "/compilerVersion", "code", "unsupported", "message", "compiler version not allowed"))));
         }
+        String gateResult = CompileGateContract.gateResultFor(compiled.compilerVersion());
 
         // 同事务：行锁分配 revision_no + INSERT revision（§5.3）
         long revisionNo = apps.nextRevisionNo(appId);
         Revision revision = new Revision(UUID.randomUUID(), appId, revisionNo, draft.id(), draftVersion,
-                draft.documentJson(), compiled.schemaHash(), compiled.compilerVersion(), "structural-pass",
+                draft.documentJson(), compiled.schemaHash(), compiled.compilerVersion(), gateResult,
                 compiled.diagnosticsJson(), Instant.now());
         revisions.insert(revision);
         return new CreateResult(revision.id(), revisionNo, revision.schemaHash(), revision.gateResult());

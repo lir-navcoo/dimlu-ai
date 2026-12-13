@@ -1,6 +1,7 @@
-# Dimlu P1 本地基础设施：PostgreSQL 16 + Redis 7 + RustFS（单节点）
-# 版本写死（P1-SPEC.md §0.2 禁止 latest）；rustfs 1.0.7 GA 镜像。
-# 用法：先 cp .env.example .env 并填入本地值，再 docker compose up -d postgres redis rustfs
+# Dimlu 本地基础设施：PostgreSQL 16 + Redis 7 + RustFS + Node 编译 sidecar（单节点）
+# 版本写死（P1-SPEC.md §0.2 / P3-SPEC-NODECOMPILE.md §0.2 禁止 latest）；rustfs 1.0.7 GA 镜像。
+# P3 足迹 5→6 组件（ADR-0009）：+dimlu-compiler，内网 9100，不发布宿主机、Nginx 不暴露。
+# 用法：先 cp .env.example .env 并填入本地值，再 docker compose up -d postgres redis rustfs dimlu-compiler
 # 凭据只从 .env 读取，仓库不含明文生产/固定密钥（.env 已被 .gitignore 排除）
 services:
   postgres:
@@ -56,6 +57,29 @@ services:
       interval: 10s
       timeout: 3s
       retries: 10
+
+  dimlu-compiler:
+    # P3 Node 编译 sidecar（ADR-0009 决定 1；P3-SPEC §5）：无状态、无盘、不连 PG/Redis/RustFS。
+    # 镜像由 dimlu-compiler/Dockerfile 构建（基础镜像锚定 node:22.23.4-slim，P3-SPEC §0.2，
+    # Docker Hub 已核实存在；禁止 latest/浮动 tag）。构建命令在仓库根执行：
+    #   docker build -f dimlu-compiler/Dockerfile -t dimlu-compiler:0.1.0 .
+    image: dimlu-compiler:0.1.0
+    container_name: dimlu-compiler
+    security_opt:
+      - "no-new-privileges:true"
+    # 9100 仅容器网络可达：Nginx 不暴露、不发布宿主机（P3-SPEC §5.1 / AC-13）。
+    # 宿主机直跑 Java 联调 node 模式时，可临时解开下面的回环映射（仅本机可达）；
+    # 私有化交付禁止解开。重启策略与既有服务一致（compose 不设 restart，见 docs/deployment.md）。
+    # ports:
+    #   - "127.0.0.1:9100:9100"
+    # healthcheck 用 /internal/compile/health（§9 已知坑 6：不真编译，避免 CPU 高峰误杀重启）。
+    # 用 node 内建 fetch 探测，镜像无需安装 curl。
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:9100/internal/compile/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    mem_limit: 150m
 
 volumes:
   pgdata:

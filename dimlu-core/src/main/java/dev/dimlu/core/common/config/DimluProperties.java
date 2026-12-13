@@ -59,8 +59,24 @@ public class DimluProperties {
 
     public static class Compile {
         private String mode = "structural";
+        /**
+         * node 编译服务 base URL（P3-SPEC §8：DIMLU_P3_COMPILER_URL，mode=node 时必填）；
+         * 默认空串、不生成默认值——mode=structural 时不校验，mode=node 时 CompileModeGuard fail-fast。
+         */
+        private String compilerUrl = "";
+        /** Java→node 连接超时（§7.1 预算：1s）；契约固定，非 env 可调（AC-12）。 */
+        private int connectTimeoutMs = 1000;
+        /** Java→node 读取超时（§7.1 预算：3s，P1 AC-23 已锁 compile ≤3s）；契约固定，非 env 可调（AC-12）。 */
+        private int readTimeoutMs = 3000;
+
         public String getMode() { return mode; }
         public void setMode(String mode) { this.mode = mode; }
+        public String getCompilerUrl() { return compilerUrl; }
+        public void setCompilerUrl(String compilerUrl) { this.compilerUrl = compilerUrl; }
+        public int getConnectTimeoutMs() { return connectTimeoutMs; }
+        public void setConnectTimeoutMs(int connectTimeoutMs) { this.connectTimeoutMs = connectTimeoutMs; }
+        public int getReadTimeoutMs() { return readTimeoutMs; }
+        public void setReadTimeoutMs(int readTimeoutMs) { this.readTimeoutMs = readTimeoutMs; }
     }
 
     public static class Storage {
