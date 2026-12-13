@@ -1,8 +1,14 @@
-# Dimlu 本地基础设施：PostgreSQL 16 + Redis 7 + RustFS + Node 编译 sidecar（单节点）
+# Dimlu 本机/私有化 Docker 全栈（6 组件，P3 版足迹，ADR-0009）
 # 版本写死（P1-SPEC.md §0.2 / P3-SPEC-NODECOMPILE.md §0.2 禁止 latest）；rustfs 1.0.7 GA 镜像。
-# P3 足迹 5→6 组件（ADR-0009）：+dimlu-compiler，内网 9100，不发布宿主机、Nginx 不暴露。
-# 用法：先 cp .env.example .env 并填入本地值，再 docker compose up -d postgres redis rustfs dimlu-compiler
+# 用法：先 cp .env.example .env 并填入真实值，再 docker compose up -d --build
 # 凭据只从 .env 读取，仓库不含明文生产/固定密钥（.env 已被 .gitignore 排除）
+#
+# 网络边界（docs/deployment.md §2）：
+#   - dimlu-compiler 9100 仅容器网络可达，不发布宿主机；Nginx 不反代 /internal/**
+#   - postgres/redis/rustfs 宿主机映射收紧到 127.0.0.1 回环（Java 一并容器化后，
+#     回环映射仅服务本机开发联调场景；私有化交付可整体移除）
+#   - dimlu-core 与 nginx：core 不发布宿主机端口（仅 Nginx 反代），nginx 发布 80
+
 services:
   postgres:
     image: postgres:16.16
@@ -13,7 +19,8 @@ services:
       POSTGRES_PASSWORD: ${DIMLU_PG_PASSWORD:?set DIMLU_PG_PASSWORD in .env}
       TZ: UTC
     ports:
-      - "5432:5432"
+      # 回环绑定：仅本机可达（存量卷初始化于开发期，保留回环映射供宿主机联调/备份脚本使用）
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -25,14 +32,18 @@ services:
   redis:
     image: redis:7.4.12
     container_name: dimlu-redis
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    # 凭据化（P2 起全栈强凭据）：requirepass，应用侧 DIMLU_REDIS_URL 带 :password@
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--requirepass", "${DIMLU_REDIS_PASSWORD:?set DIMLU_REDIS_PASSWORD in .env}"]
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      # AUTH 后再 PING：不带凭据的 redis-cli ping 会失败，误报不健康
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
       interval: 5s
       timeout: 3s
       retries: 10
+    environment:
+      REDIS_PASSWORD: ${DIMLU_REDIS_PASSWORD:?set DIMLU_REDIS_PASSWORD in .env}
 
   rustfs:
     image: rustfs/rustfs:1.0.7
@@ -48,8 +59,8 @@ services:
       RUSTFS_SECRET_KEY: ${DIMLU_RUSTFS_SECRET_KEY:?set DIMLU_RUSTFS_SECRET_KEY in .env}
       RUSTFS_OBS_LOGGER_LEVEL: "info"
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     volumes:
       - rustfsdata:/data
     healthcheck:
@@ -80,6 +91,80 @@ services:
       timeout: 3s
       retries: 10
     mem_limit: 150m
+
+  dimlu-core:
+    # Java 控制面单 JAR（P1~P3 同 JAR）：本批新增容器化（docs/deployment.md §10 未尽事项 1 闭环）。
+    # multi-stage：maven 构建（依赖走 BuildKit ~/.m2 缓存）→ eclipse-temurin:21-jre 运行（非 root）。
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: dimlu-core:local
+    container_name: dimlu-core
+    security_opt:
+      - "no-new-privileges:true"
+    # 不发布宿主机端口：对外只经 Nginx 反代（/api/**）。宿主机直跑 Java 联调时临时解开回环映射。
+    # ports:
+    #   - "127.0.0.1:8080:8080"
+    environment:
+      # 连接地址走容器网络服务名（.env 中 DIMLU_PG_URL / DIMLU_REDIS_URL /
+      # DIMLU_RUSTFS_ENDPOINT 已按容器网络写法配置）
+      DIMLU_PG_URL: ${DIMLU_PG_URL:?set DIMLU_PG_URL in .env}
+      DIMLU_PG_USER: ${DIMLU_PG_USER:?set DIMLU_PG_USER in .env}
+      DIMLU_PG_PASSWORD: ${DIMLU_PG_PASSWORD:?set DIMLU_PG_PASSWORD in .env}
+      DIMLU_REDIS_URL: ${DIMLU_REDIS_URL:?set DIMLU_REDIS_URL in .env}
+      DIMLU_P1_TENANT_ID: ${DIMLU_P1_TENANT_ID:?set DIMLU_P1_TENANT_ID in .env}
+      DIMLU_P1_USER_ID: ${DIMLU_P1_USER_ID:?set DIMLU_P1_USER_ID in .env}
+      DIMLU_P1_SIGNING_ACTIVE_KID: ${DIMLU_P1_SIGNING_ACTIVE_KID:?set DIMLU_P1_SIGNING_ACTIVE_KID in .env}
+      DIMLU_P1_SIGNING_SECRET: ${DIMLU_P1_SIGNING_SECRET:?set DIMLU_P1_SIGNING_SECRET in .env}
+      DIMLU_P1_SIGNING_ACCEPTED_KEYS: "${DIMLU_P1_SIGNING_ACCEPTED_KEYS:-{}}"
+      DIMLU_AUTH_MODE: ${DIMLU_AUTH_MODE:-env}
+      DIMLU_P2_JWT_SECRET: ${DIMLU_P2_JWT_SECRET:-}
+      DIMLU_P3_COMPILE_MODE: ${DIMLU_P3_COMPILE_MODE:-structural}
+      DIMLU_P3_COMPILER_URL: ${DIMLU_P3_COMPILER_URL:-}
+      DIMLU_RUSTFS_ENDPOINT: ${DIMLU_RUSTFS_ENDPOINT:?set DIMLU_RUSTFS_ENDPOINT in .env}
+      DIMLU_RUSTFS_ACCESS_KEY: ${DIMLU_RUSTFS_ACCESS_KEY:?set DIMLU_RUSTFS_ACCESS_KEY in .env}
+      DIMLU_RUSTFS_SECRET_KEY: ${DIMLU_RUSTFS_SECRET_KEY:?set DIMLU_RUSTFS_SECRET_KEY in .env}
+      DIMLU_RUSTFS_BUCKET: ${DIMLU_RUSTFS_BUCKET:?set DIMLU_RUSTFS_BUCKET in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+      dimlu-compiler:
+        condition: service_healthy
+    # 启动即用探活：jre 镜像带 bash，/dev/tcp 探 actuator 端口（镜像内无 curl/wget）
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 40s
+    mem_limit: 1g
+
+  nginx:
+    # 前端静态托管 + /api/** 反代 dimlu-core（§2 网络边界：/internal/** 不反代、9100 不出现）。
+    # 前端产物选型：宿主机 npm run build 产 dist/ 只读挂载（非多阶段进镜像）——
+    # 理由见 docs/deployment.md「本机 Docker 部署」节：monaco 依赖重、宿主机构建分钟级、
+    # 免镜像内重复工具链；私有化交付可切多阶段（compose 注释与本节均已登记）。
+    image: nginx:1.28.0
+    container_name: dimlu-nginx
+    security_opt:
+      - "no-new-privileges:true"
+    ports:
+      - "80:80"
+    volumes:
+      - ../dist:/usr/share/nginx/html:ro
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      dimlu-core:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:80/nginx-health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
 
 volumes:
   pgdata:

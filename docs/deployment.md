@@ -109,9 +109,118 @@ Java→node 超时为**固定值**：连接 1s / 读取 3s（P3-SPEC §7.1，AC-
 - 内存：足迹 5→6 组件净增约 150MB（dimlu-compiler），compose 已用 `mem_limit: 150m` 硬限。
 - 启动顺序：compose `depends_on` 不跨 Java（Java 在宿主机跑，见 §10）；mode=node 时 Java 启动自带探测重试（3 次失败退出），不依赖 compose 编排顺序。
 
-## 10. 未尽事项（交付前要闭环）
+## 10. 本机 Docker 全栈部署实录（2026-12-13，卜宕机）
 
-1. **dimlu-core 尚未进 compose**：现状 Java 以宿主机 JAR 运行（无 Dockerfile），故 Java 侧对接 env（`DIMLU_P3_COMPILER_URL` 等）落在 `.env.example` + 本文，而非 compose 服务定义。Java 容器化批次需在 compose 新增 dimlu-core 服务并注入该组 env。
+> 6 组件全部容器化首次落地；dimlu-core 容器化后 §10（原未尽事项 1）闭环。本节是实测记录，私有化交付可直接复用，差异清单见 §10.6。
+
+### 10.1 部署拓扑
+
+```
+宿主机 :80 → [nginx:1.28.0] ── /            → 前端静态（宿主机 dist/ 只读挂载）
+                            └─ /api/       → [dimlu-core:local]（Java 21 JRE，非 root，mem_limit 1g）
+                                             ├─ postgres:16.16（卷 pgdata，回环 5432）
+                                             ├─ redis:7.4.12（--requirepass，无持久化，回环 6379）
+                                             └─ rustfs:1.0.7（卷 rustfsdata，回环 9000/9001）
+[d dimlu-compiler:0.1.0]（node:22.23.4-slim，9100 仅容器网络，mem_limit 150m）
+```
+
+- 前端 baseUrl：client.ts 默认 `/api/v1`（相对路径），Nginx `location /api/` 原样反代即匹配，无需改前端。
+- 前端路由为自研 history 路由（`/{appId}/workbench`、`/apps`、`/login`），Nginx `try_files ... /index.html` SPA 回退。
+- `/assets/` 指纹资源长缓存；`index.html` no-cache（发版即生效）。
+- `client_max_body_size 8m`：后端自 enforce 2MB 上限并返回结构化 413；Nginx 默认 1m 会抢先返回无 envelope 的 HTML 413，破坏前端错误处理——必须显式放大。
+- 镜像 tag 全部锚定：nginx:1.28.0 / maven:3.9-eclipse-temurin-21 / eclipse-temurin:21-jre / node:22.23.4-slim / postgres:16.16 / redis:7.4.12 / rustfs:1.0.7。
+- dimlu-core/Dockerfile 为 multi-stage：maven 构建（依赖走 BuildKit `~/.m2` cache mount，首次构建约 40min，二次构建走缓存）→ 21-jre 运行（非 root，UID 10001）。
+- nginx healthcheck 用 `curl /nginx-health`（nginx:1.28.0 debian 版自带 curl）。
+
+### 10.2 部署步骤（本机实测顺序）
+
+```bash
+# 0) 前置：Docker Desktop；前端构建需宿主机 Node
+cd dimlu-core
+cp .env.example .env          # 填入一次性凭据（openssl rand -hex 32 生成，见 .env 注释）
+
+# 1) 前端构建（仓库根）
+npm run build                 # 产出 dist/（含 index.html + canvas-runtime.html 两个入口）
+
+# 2) 镜像构建
+docker build -f dimlu-compiler/Dockerfile -t dimlu-compiler:0.1.0 .   # 仓库根执行
+cd dimlu-core && docker build -t dimlu-core:local .
+
+# 3) 存量卷适配（全新卷跳过本步）
+#    3a) PG 密码轮换：临时起一个 postgres 容器挂同一卷，用本地 trust 通道
+#        ALTER USER dimlu WITH PASSWORD '<.env 中的强密码>'，再停掉临时容器
+#    3b) Schema Expand 迁移（先 pg_dump 备份，再按 db/schema.sql 内登记的 DDL）：
+#        ALTER TABLE app ADD COLUMN IF NOT EXISTS version bigint NOT NULL DEFAULT 1;  -- + ck_app_version 判重后加
+#        release.key_id 四步（ADD COLUMN / UPDATE legacy-v1 / SET NOT NULL / idx_release_key）
+#    3c) 起栈后补建 P2 表：docker compose exec -T postgres psql -U dimlu -d dimlu < db/schema.sql
+
+# 4) 起全栈（全部 healthy 才算完成）
+docker compose up -d
+docker compose ps             # 6 服务全部 healthy
+
+# 5) 冒烟（经 Nginx :80，与真实用户路径一致）
+#    前端 / 与 /canvas-runtime.html 200；SPA /login 回退 200；/internal/** 经 Nginx 必须 404
+#    全链：POST apps → PUT draft(If-Match v1) → POST revisions → POST releases(Idempotency-Key)
+#          → POST pointer → GET releases/1/bundle，全 200/201；同幂等键重放返回同一 releaseId
+#    node 模式：改 DIMLU_P3_COMPILE_MODE=node + up -d dimlu-core，新冻结 gateResult 应为 deep-pass
+#    降级演练：stop dimlu-compiler → 新草稿版本冻结 503 COMPILE_GATE_UNAVAILABLE（草稿保存仍 200）
+#              → start dimlu-compiler → 重按冻结 201（无自动重试，用户重按，§6 契约）
+#    演练完切回 structural（稳态默认），两者行为均为实测通过
+```
+
+### 10.3 凭据清单（.env，gitignore 已覆盖，不进日志）
+
+| 变量 | 要求 |
+|---|---|
+| DIMLU_PG_PASSWORD | openssl rand -hex 24；存量卷先 trust 通道 ALTER 后生效 |
+| DIMLU_REDIS_PASSWORD | compose 侧 `--requirepass` + healthcheck AUTH；应用侧 URL 写 `redis://:<pw>@redis:6379` |
+| DIMLU_RUSTFS_ACCESS_KEY/SECRET_KEY | 新凭据对存量卷实测生效（RustFS 根凭据启动时轮换，无需重建卷）；bucket 复用 `dimlu` |
+| DIMLU_P1_SIGNING_ACTIVE_KID/SECRET | kid=`local-k1`（格式 ^[a-z0-9][a-z0-9_-]{0,31}$）；secret ≥32B CSPRNG |
+| DIMLU_P1_TENANT_ID / DIMLU_P1_USER_ID | 全新 UUID；开发期旧数据（旧租户 4 个 app）按孤儿数据保留，不影响运行 |
+| DIMLU_P2_JWT_SECRET | ≥32B CSPRNG，env 模式忽略但先行就位，切 jwt 零新增动作 |
+| DIMLU_P3_COMPILE_MODE / COMPILER_URL | structural（默认）/ `http://dimlu-compiler:9100`（structural 模式允许配置不启用） |
+
+### 10.4 实测踩坑（每条都已复现并验证处置）
+
+| # | 坑 | 现象 | 处置 / 纪律 |
+|---|---|---|---|
+| 1 | 存量 pgdata 卷是旧 P1 schema，schema.sql 全 `IF NOT EXISTS` 不补列 | dimlu-core 启动即退出：SigningKeyCoverageProbe 查 `release.key_id` 报 BadSqlGrammar（E07 启动即炸按设计工作） | 按 schema.sql 内登记的 Expand DDL 手工补列（先备份）；全新库无此步 |
+| 2 | 备份/迁移容器与运行中 postgres 共用同一卷 | 双 postmaster 争 `postmaster.pid` → 主库 immediate shutdown；主库共享缓冲看不到另一实例提交的 DDL | **纪律：对卷做备份/迁移必须停栈或用 `docker compose exec`，严禁旁挂第二个 postmaster** |
+| 3 | compose healthcheck 里的 shell 变量被 compose 插值吃掉 | `redis-cli -a "$REDIS_PASSWORD"` 中 `$REDIS_PASSWORD` 被 compose 插值成空串 → 健康检查假阴 | 写成 `$$REDIS_PASSWORD` 交给容器内 shell |
+| 4 | core 镜像首次构建极慢 | Maven 依赖全量下载，实测 ~40min | BuildKit cache mount 二次构建走缓存；CI 上用依赖缓存层兜底 |
+| 5 | core 重启后首次 bundle 读偶发 `bundle_cache_degrade` WARN | Redis 连接池冷启动瞬时超时 | 按设计降级回源 S3，响应 200；后续读 12~28ms 无降级，不需处置 |
+| 6 | 宿主机 8080 被无关进程（Steam）占用 | 与部署无关（core 不发布宿主机端口） | 回环联调需临时映射时先 `netstat -ano` 查占 |
+| 7 | 降级冒烟的假阴性 | 重复冻结同一 draftVersion 走幂等路径返回 201，看起来像 fail-open | 必须先推进草稿到新版本（v2）再冻结，才会真触发编译门禁（503） |
+
+### 10.5 冒烟结果（2026-12-14 全部通过）
+
+| 项 | 期望 | 实测 |
+|---|---|---|
+| `docker compose ps` | 6 服务 healthy | 6/6 healthy |
+| Nginx `/`、`/canvas-runtime.html`、SPA `/login` | 200 | 200 |
+| `/internal/**` 经 Nginx | 404（不暴露） | 404 |
+| `/internal/health`（容器网络） | UP + rustfsProbe:true | 符合 |
+| P1 全链（建 app→草稿→冻结→发布→指针→bundle，经 Nginx） | 全 2xx | 全通过；bundle 读 12~28ms |
+| 发布签名 kid | local-k1 | release 响应 `keyId: local-k1` |
+| 幂等重放（同 Idempotency-Key） | 同一 releaseId | 一致 |
+| node 模式冻结 | deep-pass | 通过（COMPILER_PROBE 启动探测亦通过） |
+| 停 compiler 后冻结新版本 | 503 COMPILE_GATE_UNAVAILABLE，草稿保存不受影响 | 符合（fail-closed 按契约） |
+| 重启 compiler 后重按冻结 | 201 | 通过 |
+
+### 10.6 与私有化交付清单的差异（上线单要改的）
+
+| 项 | 本机部署 | 私有化交付 |
+|---|---|---|
+| 前端产物 | 宿主机 `npm run build` 产 dist/ 只读挂载进 nginx（本机即源码树，构建分钟级，免镜像内重复 monaco 工具链） | 改多阶段构建进 nginx 镜像，或 CI 产物复制进镜像——部署物不得依赖交付机上的源码树 |
+| pg/redis/rustfs 宿主机映射 | 保留 127.0.0.1 回环（本机联调/备份脚本用） | 移除（§2 收紧结论），仅容器网络可达 |
+| restart 策略 | 未设（与既有服务一致，本地语义） | 六服务统一 `restart: unless-stopped`（原 §10 未尽事项 2 保持有效） |
+| 数据卷 | 沿用开发期卷，已做 Expand 迁移 + P2 表补建；迁移前备份 `outputs/deploy-backup/pg-pre-migration-20261213.sql` | 交付时全新卷，schema.sql 一次建齐，无迁移步骤 |
+| 凭据 | 本机 `.env` 一次性生成 | 按同清单现场生成，写交付单交接 |
+| 备份演练 | restore.sh 未在本机演练（待 QA 验收轮） | 交付前必须真实演练一次（§8 纪律） |
+
+## 11. 未尽事项（交付前要闭环）
+
+1. ~~**dimlu-core 尚未进 compose**~~：已闭环（2026-12-14，见 §10）。compose 现为完整 6 服务：`docker compose up -d --build` 一键起全栈，core 镜像由 `dimlu-core/Dockerfile` multi-stage 构建。
 2. **重启策略**：当前 compose 全部服务未设 `restart`（与既有服务一致，本地开发语义）。私有化交付上线单应统一加 `restart: unless-stopped`（六个服务一起加，不只加 compiler）。
 3. **RustFS 数据卷目录权限**：容器以非 root（UID 10001）运行，宿主机挂载目录需 chown 10001（ADR-0003 要求，私有化交付文档最终版须保留此条）。
 4. `dimlu-compiler/Dockerfile` 由前端并行交付（已对齐：路径、`node:22.23.4-slim`、0.0.0.0:9100、health 端点、两层 npm 安装）；其 FROM tag 或启动命令变更会知会运维同步本文。
