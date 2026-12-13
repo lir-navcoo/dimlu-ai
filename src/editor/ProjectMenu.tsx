@@ -25,14 +25,6 @@ export function RemoteDraftSaveNotice({
   return <div className="project-storage-notice" role="status">{message}</div>;
 }
 
-function downloadRaw(raw: string) {
-  const url = URL.createObjectURL(new Blob([raw], { type: 'text/plain;charset=utf-8' }));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = 'dimlu-project-recovery.txt';
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 export function ProjectMenu({
   project,
   snapshot,
@@ -109,11 +101,6 @@ export function ProjectMenu({
                     {remoteSaveBusy ? '正在保存服务端草稿…' : '保存到服务端草稿'}
                   </Menu.Item>
                 )}
-                {snapshot.raw !== null && (
-                  <Menu.Item className="ui-menu-item" onClick={() => downloadRaw(snapshot.raw!)}>
-                    导出恢复原文
-                  </Menu.Item>
-                )}
                 {snapshot.protected && (
                   <Menu.Item className="ui-menu-item" onClick={() => setConfirmation('replace')}>
                     用当前项目替换本地副本…
@@ -144,7 +131,7 @@ export function ProjectMenu({
                 ? project.resetToEmpty
                   ? '将保留应用名称和 ID，清除现有页面内容、撤销历史和未提交草稿，并重建空白首页。'
                   : '当前项目将恢复初始示例，撤销历史和未提交草稿将清除。'
-                : '将用当前已提交的项目定义覆盖无法恢复的原副本。建议先导出恢复原文；未提交的面板草稿不包含在内。'}
+                : '将用当前已提交的项目定义覆盖无法恢复的原副本。未提交的面板草稿不包含在内。'}
             </Dialog.Description>
             <div className="project-confirmation-actions">
               <Dialog.Close className="ui-button" ref={cancel}>

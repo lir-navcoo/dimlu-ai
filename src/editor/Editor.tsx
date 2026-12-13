@@ -717,31 +717,9 @@ export function EditorToolbar({
         <Menu.Portal>
           <Menu.Positioner sideOffset={4} className="menu-positioner">
             <Menu.Popup className="ui-menu">
-              <Menu.Item
-                className="ui-menu-item"
-                onClick={() => {
-                  const url = URL.createObjectURL(
-                    new Blob([document.exportJson()], { type: 'application/json' }),
-                  );
-                  const anchor = window.document.createElement('a');
-                  anchor.href = url;
-                  anchor.download = 'dimlu-application.json';
-                  anchor.click();
-                  setTimeout(() => URL.revokeObjectURL(url), 1000);
-                }}
-              >
-                导出 JSON
-              </Menu.Item>
               <Menu.Item className="ui-menu-item" onClick={() => file.current?.click()}>
                 导入 JSON
               </Menu.Item>
-              <Menu.LinkItem
-                className="ui-menu-item"
-                href="/examples/purchase-management.json"
-                download
-              >
-                下载采购管理案例
-              </Menu.LinkItem>
               <Menu.LinkItem
                 className="ui-menu-item"
                 href="/schema/application.v0.1.json"

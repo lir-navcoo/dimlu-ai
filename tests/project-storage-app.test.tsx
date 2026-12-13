@@ -540,32 +540,12 @@ describe('workbench saved project recovery', () => {
     expect(screen.getByLabelText('本地保存状态').textContent).toBe('已保存');
     expect(savedHeading(saved!)).toEqual({ kind: 'literal', value: '失败后的最新定义' });
   }, 15000);
-  it('exports protected raw text without altering it and leaves an unapplied Schema draft out of recovery', async () => {
+  it('does not offer raw-text export and leaves an unapplied Schema draft out of recovery', async () => {
     const raw = '  {broken  ';
     localStorage.setItem(PROJECT_STORAGE_KEY, raw);
-    const objectUrl = vi.fn((_blob: Blob) => 'blob:recovery');
-    vi.stubGlobal(
-      'URL',
-      class extends URL {
-        static createObjectURL = objectUrl;
-        static revokeObjectURL = vi.fn();
-      },
-    );
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     const first = render(<App />);
     fireEvent.click(screen.getByRole('button', { name: '本地项目菜单' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: '导出恢复原文' }));
-    expect(objectUrl).toHaveBeenCalledTimes(1);
-    expect(click).toHaveBeenCalledTimes(1);
-    const blob = objectUrl.mock.calls[0][0] as Blob;
-    const exported = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = reject;
-      reader.readAsText(blob);
-    });
-    expect(exported).toBe(raw);
-    expect(localStorage.getItem(PROJECT_STORAGE_KEY)).toBe(raw);
+    expect(screen.queryByRole('menuitem', { name: '导出恢复原文' })).toBeNull();
     first.unmount();
     localStorage.clear();
     localStorage.setItem(
@@ -583,7 +563,5 @@ describe('workbench saved project recovery', () => {
     expect((screen.getByLabelText('应用定义 · JSON') as HTMLTextAreaElement).value).not.toContain(
       'unapplied',
     );
-    // Let the resource revocation use the same mocked browser URL object that created it.
-    await new Promise((resolve) => setTimeout(resolve, 1000));
   }, 15000);
 });

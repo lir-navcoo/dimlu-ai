@@ -1229,8 +1229,8 @@ function Workbench({
           <div className="project-storage-notice" role="alert">
             {projectSnapshot.error}。
             {projectSnapshot.protected
-              ? '本地副本已保护，当前编辑不会覆盖；可通过“本地项目菜单”导出原文或确认替换。'
-              : '当前修改仍保留在内存，可通过“本地项目菜单”重试保存，或使用文件菜单导出 JSON。'}
+              ? '本地副本已保护，当前编辑不会覆盖；可通过“本地项目菜单”确认替换。'
+              : '当前修改仍保留在内存，可通过“本地项目菜单”重试保存。'}
           </div>
         )}
         <Tabs.Root

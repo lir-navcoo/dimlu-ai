@@ -313,7 +313,7 @@ describe('workbench organization and session state', () => {
     expect((screen.getByLabelText('字段名称') as HTMLInputElement).value).toBe('待保存说明');
   });
 
-  it('searches page navigation and exposes import and export through the file menu', () => {
+  it('searches page navigation and exposes import through the file menu without export entries', () => {
     seedLegacyProject();
     render(<App />);
     fireEvent.click(screen.getByRole('combobox', { name: '切换页面' }));
@@ -328,6 +328,7 @@ describe('workbench organization and session state', () => {
     fireEvent.click(screen.getByRole('button', { name: '文件菜单' }));
     const menu = screen.getByRole('menu');
     expect(within(menu).getByRole('menuitem', { name: '导入 JSON' })).toBeTruthy();
-    expect(within(menu).getByRole('menuitem', { name: '导出 JSON' })).toBeTruthy();
+    expect(within(menu).queryByRole('menuitem', { name: '导出 JSON' })).toBeNull();
+    expect(within(menu).queryByRole('menuitem', { name: '下载采购管理案例' })).toBeNull();
   });
 });

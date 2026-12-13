@@ -139,7 +139,7 @@ describe('cycle 011 independent purchase composition acceptance', () => {
     expect(m.raw()).toBe(legacyRaw);
   });
 
-  it('exports the procurement starter and stops publishing the retired boundary example', () => {
+  it('ships the procurement starter files and stops publishing the retired boundary example', () => {
     expect(JSON.parse(load('../public/examples/starter.json'))).toEqual(purchaseManagementExample);
     expect(JSON.parse(load('../public/examples/purchase-management.json'))).toEqual(
       purchaseManagementExample,
@@ -150,9 +150,7 @@ describe('cycle 011 independent purchase composition acceptance', () => {
     const m = memory();
     render(<App projectStorage={m.adapter} saveDelayMs={1} />);
     fireEvent.click(screen.getByRole('button', { name: '文件菜单' }));
-    expect(screen.getByRole('menuitem', { name: '下载采购管理案例' }).getAttribute('href')).toBe(
-      '/examples/purchase-management.json',
-    );
+    expect(screen.queryByRole('menuitem', { name: '下载采购管理案例' })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: '下载运行时边界案例' })).toBeNull();
   });
 
