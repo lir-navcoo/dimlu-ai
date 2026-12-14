@@ -102,6 +102,7 @@ Java→node 超时为**固定值**：连接 1s / 读取 3s（P3-SPEC §7.1，AC-
 
 - 需要备份的只有两处持久化：PG 卷 `pgdata`、RustFS 卷 `rustfsdata`。dimlu-compiler 无状态无卷，Redis 无持久化——挂了重启即可，不进备份范围。
 - PG 备份/恢复脚本：`dimlu-core/scripts/restore/restore.sh backup|restore`（PG 基础备份 + WAL 位置记录）。孤儿 bundle 清理：`scripts/restore/gc-orphan-bundles.sh --apply`（默认 dry-run）。
+- **定时备份调度（2026-12-14 加固落地）**：`dimlu-core/scripts/backup/scheduled-backup.sh` 每 5 分钟自动一轮（PG 全量快照 + RustFS 卷快照 + 校验 + 保留策略 + 日志），实现与调度注册见 §12.1。
 - 备份未演练过不算备份：恢复脚本每季度至少真实演练一次。
 
 ## 9. 内存预算与启动顺序
@@ -215,15 +216,71 @@ docker compose ps             # 6 服务全部 healthy
 |---|---|---|
 | 前端产物 | 宿主机 `npm run build` 产 dist/ 只读挂载进 nginx（本机即源码树，构建分钟级，免镜像内重复 monaco 工具链） | 改多阶段构建进 nginx 镜像，或 CI 产物复制进镜像——部署物不得依赖交付机上的源码树 |
 | pg/redis/rustfs 宿主机映射 | 保留 127.0.0.1 回环（本机联调/备份脚本用） | 移除（§2 收紧结论），仅容器网络可达 |
-| restart 策略 | 未设（与既有服务一致，本地语义） | 六服务统一 `restart: unless-stopped`（原 §10 未尽事项 2 保持有效） |
+| restart 策略 | **已闭环（2026-12-14，§12.3）**：六服务统一 `restart: unless-stopped`，`docker inspect` 全部验证 `unless-stopped` | 同本机配置 |
 | 数据卷 | 沿用开发期卷，已做 Expand 迁移 + P2 表补建；迁移前备份 `outputs/deploy-backup/pg-pre-migration-20261213.sql` | 交付时全新卷，schema.sql 一次建齐，无迁移步骤 |
 | 凭据 | 本机 `.env` 一次性生成 | 按同清单现场生成，写交付单交接 |
-| 备份演练 | restore.sh 未在本机演练（待 QA 验收轮） | 交付前必须真实演练一次（§8 纪律） |
+| 备份演练 | **定时备份已落地（2026-12-14，§12.1）**；restore.sh 恢复路径 QA 已演练走通 | 交付前必须真实演练一次（§8 纪律）；定时调度注册命令见 §12.1 |
 
 ## 11. 未尽事项（交付前要闭环）
 
 1. ~~**dimlu-core 尚未进 compose**~~：已闭环（2026-12-14，见 §10）。compose 现为完整 6 服务：`docker compose up -d --build` 一键起全栈，core 镜像由 `dimlu-core/Dockerfile` multi-stage 构建。
-2. **重启策略**：当前 compose 全部服务未设 `restart`（与既有服务一致，本地开发语义）。私有化交付上线单应统一加 `restart: unless-stopped`（六个服务一起加，不只加 compiler）。
+2. ~~**重启策略**~~：已闭环（2026-12-14，§12.3）：compose 六服务统一 `restart: unless-stopped` 并经 `docker inspect RestartPolicy` 逐一验证。
 3. **RustFS 数据卷目录权限**：容器以非 root（UID 10001）运行，宿主机挂载目录需 chown 10001（ADR-0003 要求，私有化交付文档最终版须保留此条）。
 4. `dimlu-compiler/Dockerfile` 由前端并行交付（已对齐：路径、`node:22.23.4-slim`、0.0.0.0:9100、health 端点、两层 npm 安装）；其 FROM tag 或启动命令变更会知会运维同步本文。
 5. 真实起栈验证不在本批：由 QA 验收轮执行（含 §6 降级三连：停 compiler → 冻结 503 → 发布 503 → 草稿保存仍 200 → 重启恢复）。
+
+## 12. 部署加固（2026-12-14，卜宕机）
+
+> 部署验收登记缺口 R-1（定时备份缺失）与 restart 策略未设的闭环实录，附 JWT 模式切换（env → jwt）运维操作记录。三项均为在线执行，栈未停机。
+
+### 12.1 定时备份调度（R-1 / AC-25 RPO≤5min 落地）
+
+**产物**：`dimlu-core/scripts/backup/scheduled-backup.sh`（单轮独立可重入）+ `backup-task.cmd`（Windows 任务计划入口包装）。
+
+**单轮语义**（脚本自带注释为权威）：
+
+1. PG 全量快照：`docker compose exec -T postgres pg_dump -Fc`（坑 2 纪律：不旁挂第二个 postmaster）+ WAL LSN 记录；
+2. PG dump 校验：`PGDMP` magic + 回灌容器 `pg_restore --list` 结构完整性（坏包不过闸）；
+3. RustFS 卷快照：一次性容器 ro 挂载流式 tar（bundle 写后不可变，撕裂窗口毫秒级，已接受）+ 对象清单 inventory；
+4. 保留策略：默认 PG 48 份（5min 间隔 ≈ 4h 窗口）/ RustFS 14 份，`DIMLU_BACKUP_KEEP_PG`/`KEEP_RUSTFS` 可调；
+5. 日志：`outputs/backup-log/backup-YYYYMM.log`，成功行 `SUCCESS`、失败行 `FAILURE`（可 grep 醒目）；成功触 `.last-success`（新鲜度监控锚点：mtime 即最近成功备份时间）。
+
+**调度选型：Windows 任务计划（schtasks），理由**：
+
+- 6 组件足迹由 ADR-0009 契约锁定，cron sidecar 容器 = 改足迹，需回 ADR，不做；
+- 本机部署宿主机即 Windows，schtasks 原生零新依赖；备份仅在宿主机开机 + Docker Desktop 运行时执行（本机语义下如实接受此边界）；
+- 注册命令（**本机尚未注册**：会话沙箱安全策略拦截 schtasks.exe，注册动作用户侧执行或解禁后由运维补注册）：
+
+```powershell
+schtasks /Create /TN "Dimlu Scheduled Backup" /SC MINUTE /MO 5 `
+  /TR '"D:\Projects\dimlu-ai\dimlu-core\scripts\backup\backup-task.cmd"' /F
+schtasks /Query /TN "Dimlu Scheduled Backup" /V /FO LIST    # 验证注册
+schtasks /Run /TN "Dimlu Scheduled Backup"                  # 手动触发一轮走调度链路
+```
+
+**RPO 实测（如实值）**：单轮全链（dump+校验+rustfs tar+inventory+清理）实测 3~5s（dump 38~40KB、rustfs 8KB、21 对象），远小于 5min 调度间隔 → **可达 RPO = 5min**（调度在跑的前提下；数据库量级增长后复测，dump 耗时必须 ≪ 300s，脚本防重入锁保证超时场景自动跳过并记 WARN，不会双跑）。真实增量方案（WAL 归档）评估结论：需改造恢复链，QA 已验证的 restore.sh 恢复路径作废，MVP 量级下收益不成比例——选高频全量快照，不虚报 WAL 级 RPO。
+
+**验证记录（2026-12-14）**：手动三轮全绿（含 `FAILURE→修复→SUCCESS` 的完整失败路径观察）；保留策略以 `KEEP=2` 实测裁剪到位；inventory 与真实 bundle 数一致（冒烟发布后 20→21 对象）。QA 复验 RPO 时可直接读 `outputs/backup-log/` 时间线。
+
+**坑（本轮新登记）**：Git Bash 的 MSYS 会改写 `docker run -v` 的 `/src` 挂载参数为本地 Windows 路径 → 脚本内以 `MSYS_NO_PATHCONV=1` 前缀修复；部分 Windows 环境继承超大 env 时 xargs exec 失败 → 脚本改用 `while read` 循环。备份产物/日志已加入 `.gitignore`（`outputs/backup/`、`outputs/backup-log/`），凭据与数据零泄漏。
+
+### 12.2 JWT 模式切换实录（env → jwt，P2-SPEC §10.2 操作清单执行）
+
+| 步骤 | 动作 | 结果 |
+|---|---|---|
+| 1 | 种子用户 `dimlu-admin`：bcrypt cost 12（python bcrypt 5.1.0），**id/tenant_id 显式取存量 `DIMLU_P1_USER_ID`/`TENANT_ID` UUID**（§3.5 坑 4），SQL 经 stdin 注入、明文密码零落盘 | `users` 表 1 行 active，`$2b$12$` 60 字符 |
+| 2 | `.env`：`DIMLU_AUTH_MODE=jwt`；`DIMLU_P1_TENANT_ID`/`USER_ID` 注释禁用（回滚值已留注释）；compose 侧两变量改 `${VAR:-}` 可选传递（与实现注记 A.2 对齐，必填性由 AuthModeGuard fail-fast 承担，AC-JWT-18 双权威防护仍在） | — |
+| 3 | compose 全服务补 `restart: unless-stopped`（同批，见 §12.3）后 `docker compose up -d` | core jwt 模式启动成功：§7.5 启动探针（users active 行解析租户 + key 覆盖检查）通过，未触发 fail-fast |
+| 4 | 登录冒烟（经 Nginx :80 真实用户路径） | 200 `{accessToken, expiresIn:900, user{id,tenantId,username}}`；`Set-Cookie: dimlu_refresh` 属性逐项核对（HttpOnly/Secure/SameSite=Strict/Path=/api/v1/auth/Max-Age=604800）与 §4.2 契约一致 |
+| 5 | Bearer 全链：POST apps → PUT draft(If-Match v1) → POST revisions → POST releases(Idempotency-Key，`keyId: local-k1`) → POST pointer → GET releases/1/bundle | 全 2xx |
+| 6 | 旧 env 行为消失确认 | 无 token GET /apps → 401 `UNAUTHENTICATED/missing_token` + `WWW-Authenticate: Bearer`；伪造 X-Tenant-Id/X-User-Id 头注入 → 同样 401（env 注入通道已不存在） |
+
+**登录凭据交接**：username=`dimlu-admin`；初始密码经主理人私信通道交付（明文密码不入 git、不入日志、不入文档；重置走运维流程 = 重新生成 hash 后 UPDATE users）。
+
+**回滚路径（切回 env）**：`.env` 恢复 `DIMLU_P1_TENANT_ID`/`DIMLU_P1_USER_ID` 两行（值见 `.env` 内注释）+ `DIMLU_AUTH_MODE=env` → `docker compose up -d dimlu-core`。jwt 数据（users/refresh_tokens 两表）为纯新增 Expand，回滚后留存无害；存量 draft/release 归属因 UUID 对齐在两种模式下均连续。
+
+### 12.3 六服务 restart 策略（原 §10 未尽事项 2 闭环）
+
+- compose 六服务（postgres/redis/rustfs/dimlu-compiler/dimlu-core/nginx）统一 `restart: unless-stopped`；
+- 生效验证：`docker compose up -d` 重建后逐一 `docker inspect -f '{{.HostConfig.RestartPolicy.Name}}'`，6/6 = `unless-stopped`（2026-12-14 实测）；
+- 语义边界：容器崩溃/Docker Desktop 重启自动拉起；显式 `docker stop` 不自动重启（运维停栈语义保留）。真机级验证（重启 Docker Desktop）属 QA 验收轮动作。

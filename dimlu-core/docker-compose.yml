@@ -13,6 +13,9 @@ services:
   postgres:
     image: postgres:16.16
     container_name: dimlu-postgres
+    # 重启策略（2026-12-14 部署加固 R-3）：六服务统一 unless-stopped，
+    # Docker Desktop 启动/容器崩溃自动拉起；显式 stop 不自动重启（§10.6 闭环）
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${DIMLU_PG_DB:-dimlu}
       POSTGRES_USER: ${DIMLU_PG_USER:?set DIMLU_PG_USER in .env}
@@ -31,6 +34,7 @@ services:
 
   redis:
     image: redis:7.4.12
+    restart: unless-stopped
     container_name: dimlu-redis
     # 凭据化（P2 起全栈强凭据）：requirepass，应用侧 DIMLU_REDIS_URL 带 :password@
     command: ["redis-server", "--save", "", "--appendonly", "no", "--requirepass", "${DIMLU_REDIS_PASSWORD:?set DIMLU_REDIS_PASSWORD in .env}"]
@@ -47,6 +51,7 @@ services:
 
   rustfs:
     image: rustfs/rustfs:1.0.7
+    restart: unless-stopped
     container_name: dimlu-rustfs
     security_opt:
       - "no-new-privileges:true"
@@ -75,12 +80,13 @@ services:
     # Docker Hub 已核实存在；禁止 latest/浮动 tag）。构建命令在仓库根执行：
     #   docker build -f dimlu-compiler/Dockerfile -t dimlu-compiler:0.1.0 .
     image: dimlu-compiler:0.1.0
+    restart: unless-stopped
     container_name: dimlu-compiler
     security_opt:
       - "no-new-privileges:true"
     # 9100 仅容器网络可达：Nginx 不暴露、不发布宿主机（P3-SPEC §5.1 / AC-13）。
     # 宿主机直跑 Java 联调 node 模式时，可临时解开下面的回环映射（仅本机可达）；
-    # 私有化交付禁止解开。重启策略与既有服务一致（compose 不设 restart，见 docs/deployment.md）。
+    # 私有化交付禁止解开。重启策略 2026-12-14 起与全部服务统一 unless-stopped（§10.6 闭环）。
     # ports:
     #   - "127.0.0.1:9100:9100"
     # healthcheck 用 /internal/compile/health（§9 已知坑 6：不真编译，避免 CPU 高峰误杀重启）。
@@ -99,6 +105,7 @@ services:
       context: .
       dockerfile: Dockerfile
     image: dimlu-core:local
+    restart: unless-stopped
     container_name: dimlu-core
     security_opt:
       - "no-new-privileges:true"
@@ -112,8 +119,10 @@ services:
       DIMLU_PG_USER: ${DIMLU_PG_USER:?set DIMLU_PG_USER in .env}
       DIMLU_PG_PASSWORD: ${DIMLU_PG_PASSWORD:?set DIMLU_PG_PASSWORD in .env}
       DIMLU_REDIS_URL: ${DIMLU_REDIS_URL:?set DIMLU_REDIS_URL in .env}
-      DIMLU_P1_TENANT_ID: ${DIMLU_P1_TENANT_ID:?set DIMLU_P1_TENANT_ID in .env}
-      DIMLU_P1_USER_ID: ${DIMLU_P1_USER_ID:?set DIMLU_P1_USER_ID in .env}
+      # P2 JWT 切换（2026-12-14）：两变量改为可选传递（与实现注记 A.2 `${VAR:}` 占位符对齐），
+      # env 模式必填性由 AuthModeGuard fail-fast 校验；jwt 模式下 .env 不得再定义二者（AC-JWT-18）
+      DIMLU_P1_TENANT_ID: ${DIMLU_P1_TENANT_ID:-}
+      DIMLU_P1_USER_ID: ${DIMLU_P1_USER_ID:-}
       DIMLU_P1_SIGNING_ACTIVE_KID: ${DIMLU_P1_SIGNING_ACTIVE_KID:?set DIMLU_P1_SIGNING_ACTIVE_KID in .env}
       DIMLU_P1_SIGNING_SECRET: ${DIMLU_P1_SIGNING_SECRET:?set DIMLU_P1_SIGNING_SECRET in .env}
       DIMLU_P1_SIGNING_ACCEPTED_KEYS: "${DIMLU_P1_SIGNING_ACCEPTED_KEYS:-{}}"
@@ -149,6 +158,7 @@ services:
     # 理由见 docs/deployment.md「本机 Docker 部署」节：monaco 依赖重、宿主机构建分钟级、
     # 免镜像内重复工具链；私有化交付可切多阶段（compose 注释与本节均已登记）。
     image: nginx:1.28.0
+    restart: unless-stopped
     container_name: dimlu-nginx
     security_opt:
       - "no-new-privileges:true"
