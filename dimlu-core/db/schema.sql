@@ -200,3 +200,48 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_refresh_token_hash ON refresh_tokens (token_hash);
 CREATE INDEX        IF NOT EXISTS idx_refresh_user      ON refresh_tokens (user_id, expires_at);
 CREATE INDEX        IF NOT EXISTS idx_refresh_expiry    ON refresh_tokens (expires_at);
+
+-- 9) api_keys 开放 API 凭据表（P4-SPEC-OPENAPI.md §3.1，Expand 2026-12-14）
+-- 存量库变更登记（P4-SPEC §3.1，沿用 P1 §8.3 手工 DDL + 惯例，无迁移工具）：
+--   备份 → 下列 CREATE TABLE/INDEX（幂等）→ 校验：
+--     既有表行数不变；\dt 多出 api_keys/api_write_audit；新表零行。
+--   回滚（仅本地/测试）：DROP TABLE api_keys;（P4-SPEC §9：开放面回滚 = 业务数据零损失）
+--   注意：api_keys 不进 TenantLineConfig.TENANT_TABLES（§3.1 已知坑：key 认证发生在
+--   TenantContext 建立之前，查询不得依赖拦截器注入；管理面查询显式携带 tenant_id，E09）。
+CREATE TABLE IF NOT EXISTS api_keys (
+    id           uuid        PRIMARY KEY,
+    tenant_id    uuid        NOT NULL,                -- 归属维度（E09：每表必有）
+    name         varchar(64) NOT NULL,                -- 人类可读名称（集成方标识）
+    key_hash     char(64)    NOT NULL,                -- sha256 hex(key 明文)；明文不落库
+    key_prefix   varchar(16) NOT NULL,                -- key 明文前 12 字符，列表辨识用
+    created_by   uuid        NOT NULL,                -- 创建者 users.id（审计锚点）
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    last_used_at timestamptz,                          -- 最近使用（内存聚合 + 60s 批量落库，分钟级延迟，§5.3 坑 2）
+    revoked_at   timestamptz,                          -- 吊销即软删；NULL=活跃
+    version      bigint      NOT NULL DEFAULT 1
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_api_key_hash  ON api_keys (key_hash);
+CREATE INDEX        IF NOT EXISTS idx_api_keys_tenant ON api_keys (tenant_id);
+
+-- 10) api_write_audit key 态写操作审计表（P4-SPEC-OPENAPI.md §3.3 契约 C7，Expand 2026-12-14）
+--     同事务落库（含被拒写 4xx/5xx）；不含请求体；只增不改不删（无 UPDATE/DELETE 代码路径）；
+--     不进 TenantLineConfig.TENANT_TABLES：tenant_id 由写入方显式携带（认证前无上下文 + 显式归属，E09）。
+--     已知坑：无界增长——MVP 不做分区/归档（写配额 60/min/key 上界可推算），登记为合规批次事项。
+CREATE TABLE IF NOT EXISTS api_write_audit (
+    id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tenant_id     uuid NOT NULL,
+    api_key_id    uuid NOT NULL,
+    method        varchar(8)  NOT NULL,                -- POST|PUT|PATCH
+    path          varchar(256) NOT NULL,               -- 归一化请求路径（含资源 id）
+    resource_type varchar(32) NOT NULL,                -- app|draft|revision|release|pointer
+    resource_id   uuid,                                -- 主资源 id（import/pointer 记 appId）
+    request_id    varchar(64) NOT NULL,                -- 与信封 requestId 贯穿（E16 同源）
+    status_code   int NOT NULL,                        -- 2xx 成功；4xx/5xx 也记（含被拒写）
+    created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_audit_tenant_time ON api_write_audit (tenant_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_key         ON api_write_audit (api_key_id, created_at);
+-- 追溯查询索引（E17：resource_id/request_id 关联列；无外键为有意设计——resource_id 是
+-- 多态引用 app/draft/revision/release/pointer，不可加 FK；request_id 用于 E16 贯穿排查）。
+CREATE INDEX IF NOT EXISTS idx_audit_resource ON api_write_audit (resource_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_request  ON api_write_audit (request_id);

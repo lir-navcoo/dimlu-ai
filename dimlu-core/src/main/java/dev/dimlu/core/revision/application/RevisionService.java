@@ -15,6 +15,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import dev.dimlu.core.app.port.AppRepository;
 import dev.dimlu.core.common.api.BusinessException;
+import dev.dimlu.core.common.audit.WriteAuditRecorder;
 import dev.dimlu.core.draft.domain.Draft;
 import dev.dimlu.core.draft.port.DraftRepository;
 import dev.dimlu.core.release.port.CompileGateContract;
@@ -38,13 +39,24 @@ public class RevisionService {
     private final DraftRepository drafts;
     private final AppRepository apps;
     private final CompileGatePort compileGate;
+    private final WriteAuditRecorder writeAuditRecorder;
 
+    /** 测试兼容构造：不接写审计。 */
     public RevisionService(RevisionRepository revisions, DraftRepository drafts,
                            AppRepository apps, CompileGatePort compileGate) {
+        this(revisions, drafts, apps, compileGate, WriteAuditRecorder.NO_OP);
+    }
+
+    /** Spring 装配构造（P4 写审计接入，P4-SPEC §3.3）。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    public RevisionService(RevisionRepository revisions, DraftRepository drafts,
+                           AppRepository apps, CompileGatePort compileGate,
+                           WriteAuditRecorder writeAuditRecorder) {
         this.revisions = revisions;
         this.drafts = drafts;
         this.apps = apps;
         this.compileGate = compileGate;
+        this.writeAuditRecorder = writeAuditRecorder;
     }
 
     public record CreateResult(UUID revisionId, long revisionNo, String schemaHash, String gateResult) {}
@@ -60,6 +72,7 @@ public class RevisionService {
         Optional<Revision> existing = revisions.findByAppDraftVersion(appId, draft.id(), draftVersion);
         if (existing.isPresent()) {
             Revision r = existing.get();
+            writeAuditRecorder.recordSuccess("revision", r.id(), 200);
             return new CreateResult(r.id(), r.revisionNo(), r.schemaHash(), r.gateResult());
         }
         if (draft.version() != draftVersion) {
@@ -85,6 +98,8 @@ public class RevisionService {
                 draft.documentJson(), compiled.schemaHash(), compiled.compilerVersion(), gateResult,
                 compiled.diagnosticsJson(), Instant.now());
         revisions.insert(revision);
+        // 写审计与业务写同事务（@Transactional 内 insert 参与同一 PG 事务，AC-OA-11/E04）
+        writeAuditRecorder.recordSuccess("revision", revision.id(), 200);
         return new CreateResult(revision.id(), revisionNo, revision.schemaHash(), revision.gateResult());
     }
 }

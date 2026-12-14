@@ -8,6 +8,9 @@ public enum ErrorCode {
     NOT_FOUND(404, "资源不存在或不属于当前租户"),
     REVISION_CONFLICT(409, "版本冲突或幂等键重放体不同"),
     STORAGE_UNSUPPORTED(503, "对象存储必需操作不可用"),
+    // P4-SPEC §4.4（契约 C5）：key 维度读写分设限流超限（429），data={limit,resetAt,scope}；
+    // 响应由 ApiKeyOpenApiGate 写出并附带 Retry-After 头（E38，resetAt 到窗口边界）。
+    RATE_LIMITED(429, "rate limit exceeded"),
     // P3-SPEC §7.2（契约 C6）：fail-closed——node 编译服务不可达/超时/非 200/契约违约，
     // 拒绝冻结与发布，绝不静默降级 structural；message 固定文案，不透传 node 侧细节。
     COMPILE_GATE_UNAVAILABLE(503, "编译门禁服务不可用，冻结与发布已拒绝"),

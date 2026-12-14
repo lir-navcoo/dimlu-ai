@@ -14,6 +14,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import dev.dimlu.core.app.application.AppService;
 import dev.dimlu.core.common.api.BusinessException;
+import dev.dimlu.core.common.audit.WriteAuditRecorder;
 import dev.dimlu.core.common.context.TenantContext;
 import dev.dimlu.core.common.json.CanonicalJson;
 import dev.dimlu.core.common.json.StructuralValidator;
@@ -33,13 +34,23 @@ public class DraftImportService {
     private final IdempotencyRepository idem;
     private final AppService appService;
     private final StructuralValidator validator;
+    private final WriteAuditRecorder writeAuditRecorder;
 
+    /** 测试兼容构造：不接写审计。 */
     public DraftImportService(DraftRepository drafts, IdempotencyRepository idem, AppService appService,
                               StructuralValidator validator) {
+        this(drafts, idem, appService, validator, WriteAuditRecorder.NO_OP);
+    }
+
+    /** Spring 装配构造（P4 写审计接入，P4-SPEC §3.3）。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    public DraftImportService(DraftRepository drafts, IdempotencyRepository idem, AppService appService,
+                              StructuralValidator validator, WriteAuditRecorder writeAuditRecorder) {
         this.drafts = drafts;
         this.idem = idem;
         this.appService = appService;
         this.validator = validator;
+        this.writeAuditRecorder = writeAuditRecorder;
     }
 
     public record ImportResult(long version, String documentHash, String resolution) {}
@@ -52,6 +63,7 @@ public class DraftImportService {
         Optional<IdempotencyRecord> tombstone = idem.find(SCOPE, idempotencyKey);
         if (tombstone.isPresent()) {
             Draft d = drafts.findByOwner(appId, TenantContext.userId()).orElse(null);
+            writeAuditRecorder.recordSuccess("draft", appId, 200);
             return new ImportResult(d == null ? 1 : d.version(),
                     d == null ? localHash : d.documentHash(), "noop");
         }
@@ -83,6 +95,8 @@ public class DraftImportService {
         IdempotencyRecord record = new IdempotencyRecord(UUID.randomUUID(), SCOPE, idempotencyKey,
                 CanonicalJson.sha256(schema), UUID.randomUUID(), "completed", Instant.now().plusSeconds(86400));
         idem.tryInsert(record);
+        // 写审计与业务写同事务（@Transactional 内 insert 参与同一 PG 事务，AC-OA-11/E04）
+        writeAuditRecorder.recordSuccess("draft", appId, 200);
         return new ImportResult(version, documentHash, existing.isEmpty() ? "created" : "noop");
     }
 

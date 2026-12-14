@@ -1,0 +1,929 @@
+# Dimlu 开放 API 规范（P4 批次 1，P4-SPEC-OPENAPI.md §7 契约）
+# 手写维护（契约 C6：不从代码生成——契约签发权在架构师；开放面是圈定子集，生成器没有"哪些不开放"的概念）。
+# 变更流程：端点契约变更 -> 先改 P-SPEC（签发权）-> 同一提交更新本文件 -> spec_check 锚点校验。
+# 版本化：沿用 /api/v1，无 /open/ 前缀、无独立 API 版本线（§7.2 单一权威纪律）。
+openapi: 3.0.3
+info:
+  title: Dimlu Open API
+  version: 1.0.0
+  description: |
+    Dimlu 低代码应用的开放 API（P4-SPEC-OPENAPI.md，2026-12-14 主理人签定）。
+
+    ## 认证
+    两种凭据，二取一（同现返回 400 VALIDATION_FAILED）：
+    - `Authorization: Bearer <accessToken>`：浏览器用户态（登录 /api/v1/auth/login 获取）。
+    - `X-Api-Key: dimlu_ak_...`：机器主体凭据（POST /api/v1/api-keys 创建，明文仅返回一次）。
+
+    ## 开放面（API Key 可用端点）
+    开放面 = 下列 14 条端点（读 7 + 写 7），key 态行为与用户态逐字节一致。
+    **DELETE /api/v1/apps/{appId} 不开放**：key 态请求一律 404（不指名端点存在性）。
+    非开放端点（#14 / auth 三端点 / /internal/** / bundle-cache / stats / api-keys 管理端点）
+    对 API Key 一律 404，与越权语义同形（防拓扑探测）。
+
+    ## 写冲突裁决（P4-SPEC §4.5，服务端绝不自动覆盖/合并）
+    409 是裁决请求，不是错误。裁决动作全部由既有端点表达：
+
+    | 冲突场景 | 409 载荷 | 第三方裁决路径 |
+    |---|---|---|
+    | PUT draft 版本不符 | `{currentVersion}` | 1) 放弃；2) 覆盖 = 以 `data.currentVersion` 重发 PUT（自负其责，审计留痕）；3) 先 GET draft 比对再定 |
+    | 冻结 draftVersion 过期 | `{currentVersion}` | 重读 GET draft 取当前 version -> 重发冻结 |
+    | 发布幂等键重放异 hash | `{}` | 换新 `Idempotency-Key` 重发（视为新发布意图），不复用旧 key |
+    | pointer CAS 不符 | `{currentVersion}` | 重发 `{releaseId, expectedVersion: currentVersion}`（覆盖式重激活）或放弃 |
+    | import hash 不同 | `{serverVersion, serverHash, localHash}` | hash 相等 -> 重发为 noop；不等 -> 1) 放弃保留服务端稿；2) 覆盖 = 先 PUT draft（If-Match serverVersion）再按需 import。import 无覆盖参数，永不自动覆盖 |
+
+    ## 限流（API Key 维度，读写分设）
+    - 读（GET/HEAD）600 次/分钟/key；写（POST/PUT/PATCH/DELETE）60 次/分钟/key。
+    - 超限 429 `RATE_LIMITED`，`data:{limit, resetAt, scope}`，响应附 `Retry-After`。
+    - 非开放端点的写方法（如 DELETE 应用的 404）同样计入写配额（防探测刷计数绕过）。
+servers:
+  - url: /api/v1
+    description: 内网/私有化部署（开放 API 不等于公网暴露）
+
+security:
+  - bearerJwt: []
+  - apiKeyHeader: []
+
+tags:
+  - name: Apps
+    description: 应用目录与生命周期（开放面：读+写，DELETE 不开放）
+  - name: Draft
+    description: 草稿读写与首次推稿
+  - name: Revision & Release
+    description: 冻结（Revision）与发布（Release）、bundle 读取
+  - name: Pointer
+    description: 部署指针（当前激活版本）
+  - name: API Keys
+    description: 凭据管理（仅浏览器用户态可调；key 不能造 key）
+  - name: Auth
+    description: 浏览器会话（不适用于 API Key 场景；key 态请求一律 404）
+
+paths:
+  /apps:
+    post:
+      tags: [Apps]
+      summary: 创建应用（开放写 #1）
+      description: 重试撞 `uq_app_tenant_key` 返回 400 duplicate 自愈。无幂等键，重试安全。
+      security:
+        - bearerJwt: []
+        - apiKeyHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [appKey, title]
+              properties:
+                appKey: { type: string, pattern: "^[a-zA-Z][a-zA-Z0-9_.-]*$" }
+                title: { type: string }
+      responses:
+        "201":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          appId: { type: string, format: uuid }
+                          appKey: { type: string }
+                          title: { type: string }
+                          version: { type: integer }
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+    get:
+      tags: [Apps]
+      summary: 应用目录分页（开放读 #12）
+      security:
+        - bearerJwt: []
+        - apiKeyHeader: []
+      parameters:
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/limit"
+        - name: appKey
+          in: query
+          schema: { type: string }
+          description: 精确过滤；未命中返回空列表而非 404
+      responses:
+        "200":
+          description: 分页结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AppPage" }
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /apps/{appId}:
+    get:
+      tags: [Apps]
+      summary: 应用详情（开放读 #2）
+      security:
+        - bearerJwt: []
+        - apiKeyHeader: []
+      parameters: [{ $ref: "#/components/parameters/appId" }]
+      responses:
+        "200":
+          description: 应用元数据
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AppDetail" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Apps]
+      summary: 应用改名（开放写 #13，CAS）
+      security:
+        - bearerJwt: []
+        - apiKeyHeader: []
+      parameters: [{ $ref: "#/components/parameters/appId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string }
+                expectedVersion: { type: integer, description: 与 If-Match 二取一；同给且不一致 400 }
+      responses:
+        "200":
+          description: 改名成功（响应带 ETag）
+          headers:
+            ETag:
+              schema: { type: string, example: '"v3"' }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AppDetail" }
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/RevisionConflict"
+
+  /apps/{appId}/draft:
+    get:
+      tags: [Draft]
+      summary: 草稿读取（开放读 #4，含 ETag）——第三方冲突裁决的必要前置
+      security:
+        - bearerJwt: []
+        - apiKeyHeader: []
+      parameters: [{ $ref: "#/components/parameters/appId" }]
+      responses:
+        "200":
+          description: 当前草稿（ETag: "vN"）
+          headers:
+            ETag:
+              schema: { type: string, example: '"v5"' }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          version: { type: integer }
+                          schema: { $ref: "#/components/schemas/DraftSchema" }
+                          documentHash: { type: string, description: sha256 hex }
+                          updatedAt: { type: string, format: date-time }
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [Draft]
+      summary: 保存草稿（开放写 #3，If-Match 乐观锁）
+      description: |
+        乐观锁 CAS：409 + `{currentVersion}` 表示冲突（裁决语义见顶部写冲突裁决表）。
+        首次写入允许 expectedVersion=1（无锁创建）。
+      security:
+        - bearerJwt: []
+        - apiKeyHeader: []
+      parameters:
+        - { $ref: "#/components/parameters/appId" }
+        - { $ref: "#/components/parameters/ifMatch" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [schema]
+              properties:
+                schema: { $ref: "#/components/schemas/DraftSchema" }
+      responses:
+        "200":
+          description: 保存成功（ETag 为新版本）
+          headers:
+            ETag:
+              schema: { type: string, example: '"v6"' }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          version: { type: integer }
+                          documentHash: { type: string }
+                          updatedAt: { type: string, format: date-time }
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: 版本冲突；data={currentVersion}（裁决语义见顶部写冲突裁决表）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/CurrentVersionConflict" }
+
+  /apps/{appId}/draft/import:
+    post:
+      tags: [Draft]
+      summary: 首次推稿（开放写 #11，Idempotency-Key）
+      description: |
+        幂等语义（P1 §4.4）：tombstone -> 200 noop；created；hash 不同 -> 409
+        `{serverVersion, serverHash, localHash}`（裁决语义见顶部写冲突裁决表，永不自动覆盖）。
+      security:
+        - bearerJwt: []
+        - apiKeyHeader: []
+      parameters:
+        - { $ref: "#/components/parameters/appId" }
+        - { $ref: "#/components/parameters/idempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                savedAt: { type: string, format: date-time }
+                schema: { $ref: "#/components/schemas/DraftSchema" }
+                localHash: { type: string, description: sha256 hex；缺省时 409 载荷省略该键 }
+      responses:
+        "200":
+          description: noop（幂等重放）或 created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          version: { type: integer }
+                          documentHash: { type: string }
+                          resolution: { type: string, enum: [noop, created] }
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: 服务端已有不同 hash 的草稿（裁决语义见顶部写冲突裁决表）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ImportHashConflict" }
+
+  /apps/{appId}/revisions:
+    post:
+      tags: [Revision & Release]
+      summary: 冻结草稿为 Revision（开放写 #5）
+      description: draftVersion 不匹配 409 `{currentVersion}`；编译门禁与用户态同链路（P4 §4.6）。
+      security:
+        - bearerJwt: []
+        - apiKeyHeader: []
+      parameters: [{ $ref: "#/components/parameters/appId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [draftVersion]
+              properties:
+                draftVersion: { type: integer }
+      responses:
+        "200":
+          description: 冻结成功（内容幂等：同输入返回同一条）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          revisionId: { type: string, format: uuid }
+                          revisionNo: { type: integer }
+                          schemaHash: { type: string }
+                          gateResult: { type: string, enum: [structural-pass, deep-pass] }
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: draftVersion 过期；data={currentVersion}
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/CurrentVersionConflict" }
+
+  /apps/{appId}/releases:
+    get:
+      tags: [Revision & Release]
+      summary: 发布历史分页（开放读 #15）
+      security:
+        - bearerJwt: []
+        - apiKeyHeader: []
+      parameters:
+        - { $ref: "#/components/parameters/appId" }
+        - { $ref: "#/components/parameters/page" }
+        - { $ref: "#/components/parameters/limit" }
+      responses:
+        "200":
+          description: release_no DESC 分页；无 release 返回空列表非 404
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ReleasePage" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Revision & Release]
+      summary: 发布（开放写 #6，Idempotency-Key）
+      description: |
+        幂等语义：同 key 同 hash 重放返回首次结果（201）；异 hash 409（裁决：换新
+        Idempotency-Key 重发，视为新发布意图）。key 态发布走同一 CompileGatePort，
+        bundle 与用户态不可区分（P4 §4.6，bundle 内不含发布主体字段）。
+      security:
+        - bearerJwt: []
+        - apiKeyHeader: []
+      parameters:
+        - { $ref: "#/components/parameters/appId" }
+        - { $ref: "#/components/parameters/idempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revisionId]
+              properties:
+                revisionId: { type: string, format: uuid }
+      responses:
+        "201":
+          description: 发布成功（或幂等重放首次结果）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ReleaseCreated" }
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: 幂等键重放体不同；data={}（裁决：换新 Idempotency-Key）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+
+  /apps/{appId}/releases/{releaseNo}:
+    get:
+      tags: [Revision & Release]
+      summary: 发布详情（开放读 #7）
+      security:
+        - bearerJwt: []
+        - apiKeyHeader: []
+      parameters:
+        - { $ref: "#/components/parameters/appId" }
+        - { $ref: "#/components/parameters/releaseNo" }
+      responses:
+        "200":
+          description: 发布元数据
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ReleaseDetail" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /apps/{appId}/releases/{releaseNo}/bundle:
+    get:
+      tags: [Revision & Release]
+      summary: 发布物读取（开放读 #8，验签与 Cache-Control 逐字节不变）
+      security:
+        - bearerJwt: []
+        - apiKeyHeader: []
+      parameters:
+        - { $ref: "#/components/parameters/appId" }
+        - { $ref: "#/components/parameters/releaseNo" }
+      responses:
+        "200":
+          description: 签名 bundle（服务端唯一验签边界；key 态与用户态逐字节一致）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SignedBundle" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: bundle 验签失败（不渲染不重试）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+
+  /apps/{appId}/pointer:
+    get:
+      tags: [Pointer]
+      summary: 当前激活指针（开放读 #9）
+      security:
+        - bearerJwt: []
+        - apiKeyHeader: []
+      parameters: [{ $ref: "#/components/parameters/appId" }]
+      responses:
+        "200":
+          description: 当前指针（无激活历史 404）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          releaseId: { type: string, format: uuid }
+                          releaseNo: { type: integer }
+                          version: { type: integer }
+                          activatedAt: { type: string, format: date-time }
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Pointer]
+      summary: 激活发布（开放写 #10，CAS）
+      description: 同 releaseId 短路 200 不递增；CAS 不符 409 `{currentVersion}`（裁决：重发覆盖式重激活或放弃）。
+      security:
+        - bearerJwt: []
+        - apiKeyHeader: []
+      parameters: [{ $ref: "#/components/parameters/appId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [releaseId, expectedVersion]
+              properties:
+                releaseId: { type: string, format: uuid }
+                expectedVersion: { type: integer }
+      responses:
+        "200":
+          description: 激活成功（或同 target 短路）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          releaseId: { type: string, format: uuid }
+                          releaseNo: { type: integer }
+                          version: { type: integer }
+                          activatedAt: { type: string, format: date-time }
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: CAS 不符；data={currentVersion}
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/CurrentVersionConflict" }
+
+  /api-keys:
+    post:
+      tags: [API Keys]
+      summary: 创建 API Key（#19，仅浏览器用户态）
+      description: |
+        服务端生成 key（客户端不传 key）：`dimlu_ak_` 前缀 + 43 字符 base64url（256-bit CSPRNG）。
+        **key 明文仅本次响应返回一次**，之后任何端点只回 keyPrefix。无幂等键：重复 POST
+        产生两个不同 key，无数据损坏副作用。
+      security:
+        - bearerJwt: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 64, description: 集成方标识（trim 后非空） }
+      responses:
+        "201":
+          description: 创建成功（key 明文仅此一次）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string, format: uuid }
+                          name: { type: string }
+                          key: { type: string, example: "dimlu_ak_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }
+                          keyPrefix: { type: string, maxLength: 12 }
+                          createdAt: { type: string, format: date-time }
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+    get:
+      tags: [API Keys]
+      summary: 凭据列表（#20，仅浏览器用户态）
+      description: 只返回本租户，created_at DESC；不含 key/hash；revokedAt 非 null 即已吊销。
+      security:
+        - bearerJwt: []
+      parameters:
+        - { $ref: "#/components/parameters/page" }
+        - { $ref: "#/components/parameters/limit" }
+      responses:
+        "200":
+          description: 分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: "#/components/schemas/PageMeta"
+                          - type: object
+                            properties:
+                              items:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    id: { type: string, format: uuid }
+                                    name: { type: string }
+                                    keyPrefix: { type: string }
+                                    createdBy: { type: string, format: uuid }
+                                    createdAt: { type: string, format: date-time }
+                                    lastUsedAt: { type: string, format: date-time, nullable: true, description: 分钟级延迟 }
+                                    revokedAt: { type: string, format: date-time, nullable: true }
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /api-keys/{id}:
+    delete:
+      tags: [API Keys]
+      summary: 吊销 API Key（#21，仅浏览器用户态）
+      description: 吊销即刻生效（下一次请求即 401 revoked_api_key）；重复吊销第二次 404；
+        跨租户/不存在统一 404；不物理删行（审计留存）。
+      security:
+        - bearerJwt: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: 吊销成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string, format: uuid }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: 登录（浏览器会话语义，不适用于 API Key 场景）
+      description: 登录前无凭证，免认证。API Key 场景请走 /api-keys 创建凭据；key 态请求本端点 404。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username: { type: string }
+                password: { type: string }
+      responses:
+        "200":
+          description: accessToken + HttpOnly Set-Cookie（refresh）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          accessToken: { type: string }
+                          tokenType: { type: string, enum: [Bearer] }
+                          expiresIn: { type: integer, example: 900 }
+                          user:
+                            type: object
+                            properties:
+                              id: { type: string, format: uuid }
+                              username: { type: string }
+                              tenantId: { type: string, format: uuid }
+        "401":
+          description: 账号或密码错误（统一文案防枚举）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: 刷新 accessToken（HttpOnly Cookie 轮换；不适用于 API Key 场景）
+      security: []
+      responses:
+        "200":
+          description: 新 accessToken + 轮换 Set-Cookie
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: 登出（吊销 refresh；幂等 200；不适用于 API Key 场景）
+      security: []
+      responses:
+        "200":
+          description: 幂等成功 + 过期化 Set-Cookie
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+
+components:
+  securitySchemes:
+    bearerJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 浏览器用户态（access TTL 900s）；开放端点与 api-keys 管理端点可用。
+    apiKeyHeader:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+      description: 机器主体凭据（dimlu_ak_ 前缀）；仅开放面 14 端点可用；吊销即刻生效。
+  parameters:
+    appId:
+      name: appId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    releaseNo:
+      name: releaseNo
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    page:
+      name: page
+      in: query
+      schema: { type: integer, default: 1, minimum: 1 }
+    limit:
+      name: limit
+      in: query
+      schema: { type: integer, default: 20, minimum: 1, maximum: 100 }
+      description: 越界 400 VALIDATION_FAILED，不 clamp
+    ifMatch:
+      name: If-Match
+      in: header
+      required: true
+      schema: { type: string, example: '"v5"' }
+      description: 乐观锁版本（ETag 规范 "vN"，裸值兼容）
+    idempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string }
+      description: 幂等键；同 key 同 hash 重放返回首次结果，异 hash 409
+  responses:
+    ValidationFailed:
+      description: 参数/schema 校验失败（400 或 422）
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      issues:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            path: { type: string }
+                            code: { type: string }
+                            message: { type: string }
+    NotFound:
+      description: 资源不存在或不属于当前主体（越权统一 404，不区分不存在与无权）
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - type: object
+                properties:
+                  data: { type: object }
+    RevisionConflict:
+      description: 版本冲突（409 载荷见各写端点）
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/CurrentVersionConflict" }
+  schemas:
+    Envelope:
+      type: object
+      required: [code, data, message, requestId]
+      properties:
+        code:
+          description: 0 = 成功；错误时为字符串错误码（VALIDATION_FAILED/UNAUTHENTICATED/NOT_FOUND/REVISION_CONFLICT/STORAGE_UNSUPPORTED/COMPILE_GATE_UNAVAILABLE/RATE_LIMITED/INTERNAL_ERROR）
+          oneOf:
+            - type: integer
+              const: 0
+            - type: string
+        data: { nullable: true }
+        message: { type: string }
+        requestId: { type: string, description: 贯穿日志与审计的请求 id；可经 X-Request-Id 透传 }
+    PageMeta:
+      type: object
+      properties:
+        total: { type: integer }
+        page: { type: integer }
+        limit: { type: integer }
+        hasMore: { type: boolean }
+    AppDetail:
+      type: object
+      properties:
+        appId: { type: string, format: uuid }
+        appKey: { type: string }
+        title: { type: string }
+        status: { type: string, enum: [active, archived] }
+        version: { type: integer }
+    AppPage:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  appKey: { type: string }
+                  title: { type: string }
+                  status: { type: string }
+                  version: { type: integer }
+                  createdAt: { type: string, format: date-time }
+                  updatedAt: { type: string, format: date-time }
+                  pageCount: { type: integer, description: 当前主体草稿 pages 数，无草稿为 0 }
+    DraftSchema:
+      type: object
+      description: 应用 schema 文档（application.v0.1，draft-07 校验）
+    CurrentVersionConflict:
+      type: object
+      properties:
+        currentVersion: { type: integer, description: 服务端当前版本（第三方据此裁决，见写冲突裁决表） }
+    ImportHashConflict:
+      type: object
+      properties:
+        serverVersion: { type: integer }
+        serverHash: { type: string }
+        localHash: { type: string, nullable: true, description: 请求缺省该字段时 409 载荷省略 }
+    ReleaseCreated:
+      type: object
+      properties:
+        releaseId: { type: string, format: uuid }
+        releaseNo: { type: integer }
+        bundleKey: { type: string, description: 内容寻址 key（sha256 hex） }
+        irFormat: { type: string }
+        compilerVersion: { type: string, example: "structural-0.1.0" }
+        keyId: { type: string, description: bundle 签名 kid（信封元数据） }
+    ReleaseDetail:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        releaseNo: { type: integer }
+        revisionId: { type: string, format: uuid }
+        bundleKey: { type: string }
+        bundleSize: { type: integer }
+        irFormat: { type: string }
+        compilerVersion: { type: string }
+        schemaHash: { type: string }
+        keyId: { type: string }
+        createdAt: { type: string, format: date-time }
+    ReleasePage:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  releaseNo: { type: integer }
+                  revisionNo: { type: integer }
+                  schemaHash: { type: string }
+                  irFormat: { type: string }
+                  compilerVersion: { type: string }
+                  bundleSize: { type: integer }
+                  keyId: { type: string }
+                  createdAt: { type: string, format: date-time }
+    SignedBundle:
+      type: object
+      description: 签名 bundle 原文（irFormat/ir/schemaHash/diagnostics/signature/keyId；结构经 CanonicalJson 定版）

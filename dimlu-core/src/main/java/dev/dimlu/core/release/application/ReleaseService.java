@@ -14,6 +14,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dimlu.core.app.port.AppRepository;
 import dev.dimlu.core.common.api.BusinessException;
 import dev.dimlu.core.common.api.PageResult;
+import dev.dimlu.core.common.audit.ApiWriteAuditEntry;
+import dev.dimlu.core.common.audit.WriteAuditRecorder;
 import dev.dimlu.core.common.context.TenantContext;
 import dev.dimlu.core.common.json.CanonicalJson;
 import dev.dimlu.core.release.domain.CompiledBundle;
@@ -49,8 +51,9 @@ public class ReleaseService {
     private final ReleaseCommitter committer;
     private final BundleCache cache;
     private final BundleCacheStats stats;
+    private final WriteAuditRecorder writeAuditRecorder;
 
-    /** 既有测试用构造：不启用缓存，保持原有链路行为不变。 */
+    /** 既有测试用构造：不启用缓存、不接写审计，保持原有链路行为不变。 */
     public ReleaseService(ReleaseRepository releases, RevisionRepository revisions, AppRepository apps,
                           IdempotencyRepository idem, CompileGatePort compileGate, ObjectStorePort store,
                           BundleBuilder bundles, StorageProbeService probe, ReleaseCommitter committer) {
@@ -59,15 +62,24 @@ public class ReleaseService {
                     @Override public Optional<byte[]> get(String key) { return Optional.empty(); }
                     @Override public void put(String key, byte[] value) { }
                     @Override public void delete(String key) { }
-                }, new BundleCacheStats());
+                }, new BundleCacheStats(), WriteAuditRecorder.NO_OP);
     }
 
-    /** Spring 装配构造：注入 Redis 缓存端口与计数。 */
-    @Autowired
+    /** Spring 装配构造：注入 Redis 缓存端口与计数；测试兼容构造保留缓存入参。 */
     public ReleaseService(ReleaseRepository releases, RevisionRepository revisions, AppRepository apps,
                           IdempotencyRepository idem, CompileGatePort compileGate, ObjectStorePort store,
                           BundleBuilder bundles, StorageProbeService probe, ReleaseCommitter committer,
                           BundleCache cache, BundleCacheStats stats) {
+        this(releases, revisions, apps, idem, compileGate, store, bundles, probe, committer,
+                cache, stats, WriteAuditRecorder.NO_OP);
+    }
+
+    /** Spring 装配构造（P4 写审计接入，P4-SPEC §3.3）。 */
+    @Autowired
+    public ReleaseService(ReleaseRepository releases, RevisionRepository revisions, AppRepository apps,
+                          IdempotencyRepository idem, CompileGatePort compileGate, ObjectStorePort store,
+                          BundleBuilder bundles, StorageProbeService probe, ReleaseCommitter committer,
+                          BundleCache cache, BundleCacheStats stats, WriteAuditRecorder writeAuditRecorder) {
         this.releases = releases;
         this.revisions = revisions;
         this.apps = apps;
@@ -79,6 +91,7 @@ public class ReleaseService {
         this.committer = committer;
         this.cache = cache;
         this.stats = stats;
+        this.writeAuditRecorder = writeAuditRecorder;
     }
 
     public record CreateResult(UUID releaseId, long releaseNo, String bundleKey, String irFormat,
@@ -98,6 +111,8 @@ public class ReleaseService {
             }
             if (rec.responseRef() != null) {
                 Release prior = releases.findById(rec.responseRef()).orElseThrow(BusinessException::notFound);
+                // 幂等重放返回首次结果（201）：仍是 key 态 #6 写操作，照常落审计（AC-OA-11）
+                writeAuditRecorder.recordSuccess("release", prior.id(), 201);
                 return toResult(prior);
             }
         }
@@ -126,13 +141,15 @@ public class ReleaseService {
         // ① RustFS 写在事务外先做（§5.3）：内容寻址幂等，重复写同 key 同字节
         long size = store.put(objectKey, bundles.toJson(bundle).getBytes(StandardCharsets.UTF_8));
 
-        // ② 同事务提交 PG（INSERT idem + 序号 + INSERT release）
+        // ② 同事务提交 PG（INSERT idem + 序号 + INSERT release + 写审计行，AC-OA-11/E04）：
+        // 审计 entry 先按当前上下文构造，null（用户态）透传为 no-op，在 commit 事务内原子落库。
         long releaseNo = apps.nextReleaseNo(appId);
         UUID releaseId = UUID.randomUUID();
+        ApiWriteAuditEntry auditEntry = writeAuditRecorder.entryOrNull("release", releaseId, 201);
         boolean committed = committer.commit(idempotencyKey, requestHash, appId, revision.id(), bundleKey,
                 size, compiled.irFormat(), compiled.compilerVersion(), compiled.schemaHash(),
                 compiled.diagnosticsDigest(), compiled.diagnosticsJson(), bundle.signature(),
-                bundle.keyId(), releaseId, releaseNo);
+                bundle.keyId(), releaseId, releaseNo, auditEntry);
         if (!committed) {
             // 并发下另一请求已占用 key：读取 winner 判定（同体返回、异体 409）
             IdempotencyRecord winner = idem.find(SCOPE, idempotencyKey).orElseThrow(BusinessException::notFound);
@@ -141,8 +158,10 @@ public class ReleaseService {
             }
             if (winner.responseRef() == null) return new CreateResult(releaseId, releaseNo, bundleKey,
                     compiled.irFormat(), compiled.compilerVersion(), bundle.keyId());
-            return releases.findById(winner.responseRef()).map(this::toResult)
-                    .orElseThrow(BusinessException::notFound);
+            Release prior = releases.findById(winner.responseRef()).orElseThrow(BusinessException::notFound);
+            // 并发败者按幂等重放语义返回首次结果：无新写，仍按写操作留审计（key 态才落）
+            writeAuditRecorder.recordSuccess("release", prior.id(), 201);
+            return toResult(prior);
         }
         return new CreateResult(releaseId, releaseNo, bundleKey, compiled.irFormat(),
                 compiled.compilerVersion(), bundle.keyId());

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.dimlu.core.apikey.infra.ApiKeyMapper">
+    <!-- SECURITY-WAIVER E04 (transaction 边界说明): 本文件全部为单语句 SELECT/UPDATE，单语句自身原子；
+         多语句事务边界在调用方（ApiKeyService 管理操作低频单写；吊销为守卫式单 UPDATE）。
+         api_keys 不在租户拦截器集合内，tenant 条件显式携带（P4-SPEC §3.1，E09）。 -->
+    <resultMap id="apiKeyMap" type="dev.dimlu.core.apikey.infra.ApiKeyDo">
+        <id property="id" column="id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="tenantId" column="tenant_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="name" column="name"/>
+        <result property="keyHash" column="key_hash"/>
+        <result property="keyPrefix" column="key_prefix"/>
+        <result property="createdBy" column="created_by" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="lastUsedAt" column="last_used_at"/>
+        <result property="revokedAt" column="revoked_at"/>
+        <result property="version" column="version"/>
+    </resultMap>
+
+    <sql id="cols">
+        id, tenant_id, name, key_hash, key_prefix, created_by, created_at, last_used_at, revoked_at, version
+    </sql>
+
+    <!-- 认证查表：hash 全局唯一（uq_api_key_hash）；此时 TenantContext 尚未建立，
+         故不带租户条件——api_keys 不在租户拦截器集合内（P4-SPEC §3.1），归属由调用方裁决。 -->
+    <select id="selectByHash" resultMap="apiKeyMap">
+        SELECT <include refid="cols"/> FROM api_keys WHERE key_hash = #{keyHash}
+    </select>
+
+    <!-- 管理面：归属条件显式进查询（E09），跨租户 id 不可见（AC-OA-13）。 -->
+    <select id="selectByIdAndTenant" resultMap="apiKeyMap">
+        SELECT <include refid="cols"/> FROM api_keys WHERE id = #{id} AND tenant_id = #{tenantId}
+    </select>
+
+    <!-- 守卫式吊销：revoked_at 已置位/跨租户行返回 0（第二次 404，无二次副作用，§4.2 #21）。 -->
+    <update id="markRevoked">
+        UPDATE api_keys SET revoked_at = #{revokedAt}
+        WHERE id = #{id} AND tenant_id = #{tenantId} AND revoked_at IS NULL
+    </update>
+
+    <select id="selectPageByTenant" resultMap="apiKeyMap">
+        SELECT <include refid="cols"/> FROM api_keys
+        WHERE tenant_id = #{tenantId}
+        ORDER BY created_at DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countByTenant" resultType="long">
+        SELECT count(*) FROM api_keys WHERE tenant_id = #{tenantId}
+    </select>
+
+    <update id="touchLastUsed">
+        UPDATE api_keys SET last_used_at = #{lastUsedAt}
+        WHERE id = #{id} AND (last_used_at IS NULL OR last_used_at &lt; #{lastUsedAt})
+    </update>
+</mapper>

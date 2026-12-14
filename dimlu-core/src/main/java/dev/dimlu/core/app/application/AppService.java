@@ -14,6 +14,7 @@ import dev.dimlu.core.app.domain.ReservedAppKey;
 import dev.dimlu.core.app.port.AppRepository;
 import dev.dimlu.core.common.api.BusinessException;
 import dev.dimlu.core.common.api.PageResult;
+import dev.dimlu.core.common.audit.WriteAuditRecorder;
 import dev.dimlu.core.pointer.port.PointerRepository;
 
 /** 应用元数据用例（AC-01；P2 目录列表/改名/删除，P2-SPEC §3.2 #12-14）。 */
@@ -22,10 +23,19 @@ public class AppService {
 
     private final AppRepository repo;
     private final PointerRepository pointers;
+    private final WriteAuditRecorder writeAuditRecorder;
 
+    /** 测试兼容构造：不接写审计（key 态审计由 Spring 装配构造承担）。 */
     public AppService(AppRepository repo, PointerRepository pointers) {
+        this(repo, pointers, WriteAuditRecorder.NO_OP);
+    }
+
+    /** Spring 装配构造（P4 写审计接入，P4-SPEC §3.3）。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    public AppService(AppRepository repo, PointerRepository pointers, WriteAuditRecorder writeAuditRecorder) {
         this.repo = repo;
         this.pointers = pointers;
+        this.writeAuditRecorder = writeAuditRecorder;
     }
 
     /**
@@ -48,7 +58,10 @@ public class AppService {
         }
         App app = new App(UUID.randomUUID(), null, appKey, title, "active", 0L, 0L, 1L);
         try {
-            return repo.insert(app);
+            App inserted = repo.insert(app);
+            // 写审计（key 态才落，用户态 no-op）：单条 INSERT 自身原子，审计紧随其后（P4-SPEC §3.3）
+            writeAuditRecorder.recordSuccess("app", inserted.id(), 201);
+            return inserted;
         } catch (org.springframework.dao.DuplicateKeyException dupe) {
             // 并发败者：与预检查命中同一契约语义，前端按 400 duplicate 自愈采用
             throw duplicateAppKey();
@@ -80,6 +93,8 @@ public class AppService {
         if (!repo.casRename(appId, expectedVersion, title)) {
             throw BusinessException.conflict(Map.of("currentVersion", current.version()));
         }
+        // 写审计与本事务原子（key 态才落；@Transactional 内 insert 参与同一 PG 事务，E04/AC-OA-11）
+        writeAuditRecorder.recordSuccess("app", appId, 200);
         return repo.findById(appId).orElseThrow(BusinessException::notFound);
     }
 

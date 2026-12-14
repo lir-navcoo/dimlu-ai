@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import dev.dimlu.core.app.application.AppService;
 import dev.dimlu.core.common.api.ETag;
 import dev.dimlu.core.common.api.BusinessException;
+import dev.dimlu.core.common.audit.WriteAuditRecorder;
 import dev.dimlu.core.common.context.TenantContext;
 import dev.dimlu.core.common.json.CanonicalJson;
 import dev.dimlu.core.common.json.StructuralValidator;
@@ -26,11 +27,21 @@ public class DraftService {
     private final DraftRepository repo;
     private final AppService appService;
     private final StructuralValidator validator;
+    private final WriteAuditRecorder writeAuditRecorder;
 
+    /** 测试兼容构造：不接写审计。 */
     public DraftService(DraftRepository repo, AppService appService, StructuralValidator validator) {
+        this(repo, appService, validator, WriteAuditRecorder.NO_OP);
+    }
+
+    /** Spring 装配构造（P4 写审计接入，P4-SPEC §3.3）。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    public DraftService(DraftRepository repo, AppService appService, StructuralValidator validator,
+                        WriteAuditRecorder writeAuditRecorder) {
         this.repo = repo;
         this.appService = appService;
         this.validator = validator;
+        this.writeAuditRecorder = writeAuditRecorder;
     }
 
     public record SaveResult(long version, String documentHash) {}
@@ -67,6 +78,7 @@ public class DraftService {
             // 首次写入：无锁；允许 expectedVersion=1（前端约定 v1）
             repo.insert(new Draft(UUID.randomUUID(), appId, TenantContext.userId(), 1L,
                     documentJson, hash, StructuralValidator.SCHEMA_VERSION, null));
+            writeAuditRecorder.recordSuccess("draft", appId, 200);
             return new SaveResult(1L, hash);
         }
         Draft current = existing.get();
@@ -77,6 +89,7 @@ public class DraftService {
             Draft fresh = repo.findByOwner(appId, TenantContext.userId()).orElseThrow(BusinessException::notFound);
             throw BusinessException.conflict(Map.of("currentVersion", fresh.version()));
         }
+        writeAuditRecorder.recordSuccess("draft", appId, 200);
         return new SaveResult(expectedVersion + 1, hash);
     }
 
