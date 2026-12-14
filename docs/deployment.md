@@ -284,3 +284,107 @@ schtasks /Run /TN "Dimlu Scheduled Backup"                  # 手动触发一轮
 - compose 六服务（postgres/redis/rustfs/dimlu-compiler/dimlu-core/nginx）统一 `restart: unless-stopped`；
 - 生效验证：`docker compose up -d` 重建后逐一 `docker inspect -f '{{.HostConfig.RestartPolicy.Name}}'`，6/6 = `unless-stopped`（2026-12-14 实测）；
 - 语义边界：容器崩溃/Docker Desktop 重启自动拉起；显式 `docker stop` 不自动重启（运维停栈语义保留）。真机级验证（重启 Docker Desktop）属 QA 验收轮动作。
+
+---
+
+## 13. C2 数据面部署透传与模式切换（P4，2026-12-14，卜宕机）
+
+> 背景：C2 代码随 `99fa4a1` 已交付，运行库 `data_rows`/`data_connections` 已落成零行；但旧运行镜像构建于 C2 落地前，且 compose / `.env.example` 未透传 C2 变量——按交付文档起栈只能跑 demo 页面。本节登记透传契约、镜像更新、模式切换与回滚，闭环 QA 报告 Advisory-1。
+
+### 13.1 配置项与默认值
+
+| 变量 | 登记位置 | 默认值 | 语义 | 失败语义 |
+|---|---|---|---|---|
+| `DIMLU_C2_DATA_MODE` | `dimlu-core/docker-compose.yml` 的 `dimlu-core.environment` + `.env.example` | `demo` | `demo`：既有页面 / transport 逐字节不变；`platform`：启用服务端查询 adapter（#27） | 非法值启动即失败，`DataModeGuard` 日志指名字段 |
+| `DIMLU_C2_HTTP_ALLOWLIST` | 同上 | 空字符串 | 外部 HTTP 查询目标 host 白名单，逗号分隔、只写 host（不含 scheme/端口）；空 = 全拒 | 非白名单 host 在 #27 返回 422 `DATA_QUERY_INVALID` / `query.ssrf` |
+
+- `application.yml` 取值为 `${DIMLU_C2_DATA_MODE:demo}` / `${DIMLU_C2_HTTP_ALLOWLIST:}`，与 compose 默认值一致：`.env` 不写这两项时行为与 C2 交付前完全相同（零行为变化）。
+- 稳态默认保持 `demo`，与 `P4-SPEC-DATA.md` §14 第 4 项主理人签定（Expand→Migrate→Contract）一致；不因本批部署改成 platform。
+- 数据 API 只走 `auth.mode=jwt` 用户态：`env` 模式或 `X-Api-Key` 调用返回 404（P4 §4.1 / §12）。当前栈已是 jwt 模式（§12.2）。
+- platform 模式可用前提：①当前 active release 内含 `extensions["dimlu:dataModels"]` / `["dimlu:connections"]` 声明；②外部 HTTP 连接须显式配置上表 allowlist；③外部连接凭据 env 名满足 `^DIMLU_C2_[A-Z0-9_]+$`，值须注入容器环境（缺失时在**查询时**报错，不在启动时校验）；凭据值永不进 schema / bundle / 日志。
+
+### 13.2 数据库变更性质
+
+两表均为纯新增 Expand：`data_rows`、`data_connections` 无既有表 DDL 变更，已落成零行。旧代码不读这两表，因此镜像/模式回滚都无需删表；仅本地或测试环境需要时可执行 `DROP TABLE`（属单向门，先备份）。
+
+### 13.3 镜像更新（把含 C2 的代码打进运行镜像）
+
+```bash
+cd dimlu-core
+docker compose up -d --build dimlu-core     # 只重建 core，其余 5 服务不动
+docker compose ps                            # 6/6 healthy
+docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' dimlu-core   # unless-stopped（保留）
+docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' dimlu-core | grep '^DIMLU_C2_'
+# 期望：DIMLU_C2_DATA_MODE=demo / DIMLU_C2_HTTP_ALLOWLIST=（空）
+```
+
+`up -d --build` 发出后必须等 healthcheck 真正 `healthy` 再宣布完成；nginx 的 `depends_on` 以 core healthy 为条件，重建期间对外有秒级不可用窗口，操作选低峰。
+
+### 13.4 模式切换与回滚
+
+```bash
+# demo → platform（低峰窗口）
+cd dimlu-core
+# 编辑 .env：DIMLU_C2_DATA_MODE=platform（HTTP 需要时同时填 DIMLU_C2_HTTP_ALLOWLIST=host1,host2）
+docker compose up -d dimlu-core              # env 变化触发容器重建
+until [ "$(docker inspect -f '{{.State.Health.Status}}' dimlu-core)" = "healthy" ]; do sleep 2; done
+docker compose ps                            # 6/6 healthy 才算切换完成
+```
+
+- 回滚：`.env` 改回 `DIMLU_C2_DATA_MODE=demo`（allowlist 清空）→ 同一条 `up -d` + 等待 healthy 循环。platform 模式产生的数据行 / 连接行是普通业务数据，切回 demo 后留存无害（demo 不读它们），无需删表。
+- 镜像回滚：把 `dimlu-core/Dockerfile` 与源码回退到上一版后重新 `up -d --build dimlu-core`；两表纯新增，旧 JAR 可直接启动。
+- 不自动降级：非法 mode 启动失败、外部依赖不可达按契约报错，不做静默回落（运维侧需按 §13.7 定位，不靠重启掩盖配置错误）。
+
+### 13.5 上线冒烟（经 :80 真实入口）
+
+脚本：`outputs/deploy-c2-smoke/deploy_c2_smoke.py`（证据留在 `outputs/deploy-c2-smoke/`，不进源码与门禁），两阶段执行：
+
+```bash
+python3 outputs/deploy-c2-smoke/deploy_c2_smoke.py demo       # 基线：前端入口 200、/internal/** 404、未授权 401、既有 API + 数据 API 快照
+# 按 §13.4 切 platform
+python3 outputs/deploy-c2-smoke/deploy_c2_smoke.py platform   # #22–27、越权 404、注入 422、bundle 边界、与 demo 快照逐字节比对、清理
+# 按 §13.4 切回 demo 并复查
+```
+
+- 认证：脚本用 `.env` 中 `DIMLU_P2_JWT_SECRET` 自签一次性租户 JWT，密钥只驻进程内存，结果 JSON 不含凭据。
+- 数据卫生：只用 `deploy-c2-<随机>` 一次性 app / 行；platform 阶段结束按 app_id 删除两表行、指针、release、revision、draft、app 与该租户 idempotency_key，并复查 `data_rows=0 / data_connections=0 / 冒烟 app=0`。存量发布历史与审计表不动。
+
+### 13.6 本次部署验证记录
+
+| 项 | 实测结果 | 证据 |
+|---|---|---|
+| 基线 | `origin/main=99fa4a1`；栈 6/6 healthy；升级前 core 镜像构建于 `2026-12-14T13:48Z`，不含 C2 | `docker compose ps`（升级前） |
+| env 透传 | `docker compose config` 渲染 `DIMLU_C2_DATA_MODE=demo` / `DIMLU_C2_HTTP_ALLOWLIST=""`；容器内两变量命中 | `gate-p0.log` 之外的 `outputs/deploy-c2-smoke/` 目录：`platform-restart.log` / `demo-restore-restart.log` |
+| 镜像更新 | `docker compose up -d --build dimlu-core` exit 0，新镜像 `sha256:3ec1d9c9…`；6/6 healthy；6/6 `unless-stopped` | 本次执行输出（见 §13.3 命令） |
+| demo 冒烟（:80） | **8/8 PASS**：前端 `/`、`/canvas-runtime.html`、`/login`、`/nginx-health` 均 200；`/internal/**` 404；未授权 API 401；建 app→草稿→冻结→发布→指针全 2xx；7 个 GET 端点快照记录 | `outputs/deploy-c2-smoke/results-demo.json`、`state.json` |
+| platform 冒烟（:80） | **36/36 PASS**：#22–26 全语义（建行 / filter / CAS 409 / ETag / 软删 / 重复删 404）；#27 model 查询 200 + `source=model`，4 种 SQL 注入模板均 422 `query.template`，非白名单 HTTP host 422 `query.ssrf`；越权 404 ×3；bundle 含两声明且无业务行 marker；与 demo 快照 7/7 逐字节一致（剥 requestId） | `outputs/deploy-c2-smoke/results-platform.json` |
+| 冒烟数据清理 | `data_rows=0`、`data_connections=0`、冒烟 app=0、该租户 idempotency_key 已删；存量发布/审计历史未动 | 末次 psql 复查输出 `0|0|0` |
+| 恢复稳态 | `.env` 回 `demo` 并重启，等 healthy 后才宣布完成；容器内 `DIMLU_C2_DATA_MODE=demo`、6/6 healthy；入口复验 200/404/401 | `outputs/deploy-c2-smoke/demo-restore-restart.log` |
+| 冒烟脚本两处自纠（非产品缺陷） | 首轮 bundle 路径误用 UUID（端点要求 release 序号）、bundle envelope 路径误写 `data.ir`（实为 `data.bundle.ir`）、`app` 表清理列误写 `app_id`（实为 `id`）；均为 QA 证据与端点实查后修正，修正后重跑全绿；产品行为未变 | `results-demo.json` / `results-platform.json` 原始结果已保留最终版，修正理由记录于此 |
+
+**生产就绪记分卡（本批部署后复评，沿用 QA 验收 §8 基线）**
+
+| 维度 | 档位 | 依据 / 离下一档差什么 |
+|---|---|---|
+| 测试 + 回归 | Silver | QA 192 单测 + 2528 vitest + 本批 8/8、36/36 冒烟，回归率 0 |
+| 契约 | Silver | 两项 P1 已修并复检；本批 demo/platform 7/7 逐字节一致 |
+| 安全 | **Bronze** | npm audit registry 不可用、node 模式深度 issue code 未实测（QA 未检查项） |
+| 无障碍 | 不适用 | 本批无 UI 改动 |
+| 性能 | Silver | 1000 行上限 + 分层超时，QA 实测 |
+| 可观测 | **Bronze** | 有结构化日志/requestId，缺 SLI/SLO 与告警证据 |
+| 发布安全 | Silver | 本批闭环 compose 透传缺口；demo↔platform 切换 + 等待 healthy + 回滚路径实测通过；未达 Gold（无自动回滚触发/特性开关） |
+| **总档** | **Bronze** | 取最低档；安全、可观测仍 Bronze，**未达商业级 Silver 门槛** |
+
+补救计划（不在本批范围，需主理人/用户定优先级与期限）：可观测补 SLI/SLO 与最小告警集（5xx 率、P95、健康检查失败、备份失败）；安全换可用 registry 补 npm audit、在容器网络实测 node 模式深度校验。本批只做配置透传与镜像更新，不把 Bronze 说成商业级就绪。
+
+**门禁如实登记**：全仓工程门禁裸跑会被 `.workbuddy/` 生成物与 `outputs/` 历史产物拖住（rglob 6 万+ 文件）；按源码范围（排除生成物）跑 `--min-sev P0` 扫描 597 文件，命中 47 处（E29 36 + E30 10 + E33 1），全部位于 HEAD `99fa4a1` 原有 `src/` / `dimlu-core/` 文件，本批只改 `docker-compose.yml`、`.env.example`、`docs/deployment.md`（均不在门禁扫描扩展名内），**未引入新 P0**；QA 在同 HEAD 的项目门禁配置下记录 P0 0。原始输出：`outputs/deploy-c2-smoke/gate-p0-source.log`。
+
+### 13.7 C2 故障排查
+
+| 现象 | 判定 | 处置 |
+|---|---|---|
+| 启动即退出，日志含 `DIMLU_C2_DATA_MODE` | DataModeGuard 拒绝非法取值（E18 按设计工作） | 把 `.env` 改为 `demo` 或 `platform` 后重启，不要删守卫或用默认值掩盖 |
+| #27 返回 422 `query.ssrf` | 目标 host 不在 allowlist（空 = 全拒，SSRF 防护生效） | 在 `.env` 显式列 host → 重启 core；不要为图方便放开通配 |
+| #27 返回 503 / 422 `connection.missing` | 连接声明的 `credential_env` 指向的变量未注入容器 | 按变量名补 env 并重启；值不写进 schema/bundle/日志 |
+| 数据 API 全部 404 | `auth.mode=env` 或调用方用 `X-Api-Key`（数据面不进 C7 开放面） | 用 jwt 用户态 Bearer；确认 `DIMLU_AUTH_MODE=jwt` |
+| 切模式后前端正常但数据 API 行为不符 | active release 未含数据声明 / 用了草稿态模型 | 按 P4 §6 发布含声明的新 release 并移动 pointer；草稿态不接收写入 |
