@@ -1,0 +1,13 @@
+{
+  "clean": "import { BarChart3 } from 'lucide-react';\nexport function Chart() { return BarChart3; }\n",
+  "fetchBad": "export async function load() { return fetch('/api/v1/apps'); }\n",
+  "evalBad": "export function f() { return eval('1+1'); }\n",
+  "newFunctionBad": "const f = new Function('return 1');\n",
+  "dynamicImportBad": "const m = import('./lazy.js');\n",
+  "storageBad": "const v = localStorage.getItem('x');\ndocument.cookie = 'a=b';\n",
+  "htmlBad": "export const X = () => <div dangerouslySetInnerHTML={{ __html: '<b>x</b>' }} />;\n",
+  "iconBad": "import { Home } from 'react-icons';\n",
+  "emojiBad": "const label = '\ud83d\ude80';\n",
+  "apiImportBad": "import { api } from './api-client';\n",
+  "websocketBad": "const ws = new WebSocket('wss://example.com');\n"
+}

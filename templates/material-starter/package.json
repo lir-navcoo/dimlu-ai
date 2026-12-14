@@ -1,0 +1,15 @@
+{
+  "name": "@acme/dimlu-chart",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "dimlu 物料扩展示例（由 dimlu-ext init 生成）",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "peerDependencies": {
+    "@dimlu/extension-sdk": "^0.1.0",
+    "lucide-react": "^1.70.0",
+    "react": "^19.2.0"
+  }
+}

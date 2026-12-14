@@ -1,0 +1,28 @@
+{
+  "id": "@acme/dimlu-chart",
+  "name": "@acme/dimlu-chart",
+  "version": "1.0.0",
+  "type": "material",
+  "trust": "bundled",
+  "codeHash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "displayName": "示例图表物料",
+  "hostRange": ">=0.1.0 <0.2.0",
+  "sdkVersion": "^0.1.0",
+  "license": "MIT",
+  "materials": [
+    {
+      "type": "ui.acmeChart",
+      "entry": "./dist/index.js",
+      "codeHash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "contract": {
+        "version": "1.0.0",
+        "props": {
+          "title": { "type": "string", "required": true },
+          "value": { "type": "number", "required": true }
+        },
+        "events": []
+      }
+    }
+  ],
+  "capabilities": ["render"]
+}

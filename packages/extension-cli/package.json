@@ -1,0 +1,18 @@
+{
+  "name": "dimlu-ext",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "C9 扩展 CLI：init / validate / build / preview（P4-SPEC §7.2）",
+  "bin": {
+    "dimlu-ext": "src/main.ts"
+  },
+  "engines": {
+    "node": ">=22.23.4 <23"
+  },
+  "dependencies": {
+    "@dimlu/extension-sdk": "0.1.0",
+    "ajv": "8.20.0",
+    "typescript": "^5.9.0"
+  }
+}

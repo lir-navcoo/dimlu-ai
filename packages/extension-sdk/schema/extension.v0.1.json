@@ -1,0 +1,77 @@
+{
+  "$id": "https://dimlu.dev/schema/extension/0.1.0",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "dimlu extension declaration (dimlu:extensions payload)",
+  "type": "object",
+  "required": ["schemaVersion", "extensions"],
+  "properties": {
+    "schemaVersion": { "const": "0.1.0" },
+    "extensions": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 20,
+      "items": { "$ref": "#/$defs/descriptor" }
+    }
+  },
+  "$defs": {
+    "codeHash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "npmId": {
+      "type": "string",
+      "pattern": "^@[a-z0-9-]+\\/[a-z0-9-]+$"
+    },
+    "materialType": {
+      "type": "string",
+      "pattern": "^ui\\.[a-zA-Z][a-zA-Z0-9]*$"
+    },
+    "descriptor": {
+      "type": "object",
+      "required": [
+        "id", "version", "type", "trust", "codeHash", "license",
+        "displayName", "hostRange", "sdkVersion", "materials", "capabilities"
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/npmId" },
+        "name": { "$ref": "#/$defs/npmId" },
+        "version": { "type": "string", "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$" },
+        "type": { "const": "material" },
+        "trust": { "enum": ["builtin", "bundled", "sandboxed"] },
+        "codeHash": { "$ref": "#/$defs/codeHash" },
+        "displayName": { "type": "string", "minLength": 1 },
+        "hostRange": { "type": "string", "minLength": 1 },
+        "sdkVersion": { "type": "string", "minLength": 1 },
+        "license": { "type": "string", "minLength": 1 },
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "enum": ["render"] }
+        },
+        "materials": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/material" }
+        }
+      }
+    },
+    "material": {
+      "type": "object",
+      "required": ["type", "entry", "codeHash", "contract"],
+      "properties": {
+        "type": { "$ref": "#/$defs/materialType" },
+        "entry": { "type": "string", "pattern": "^\\.{1,2}\\/(?:[A-Za-z0-9._-]+\\/)*[A-Za-z0-9._-]+\\.js$" },
+        "codeHash": { "$ref": "#/$defs/codeHash" },
+        "contract": {
+          "type": "object",
+          "required": ["version", "props"],
+          "properties": {
+            "version": { "type": "string", "minLength": 1 },
+            "props": { "type": "object" }
+          }
+        }
+      }
+    }
+  }
+}

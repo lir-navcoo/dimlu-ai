@@ -34,8 +34,10 @@ import {
   feedbackContracts,
 } from './feedback';
 import type { ReactMaterials } from '../../packages/react-runtime/Renderer';
+import { collectExtensions } from '../../packages/extension-sdk/src/collect.ts';
+import { allowlist, resolved } from './extension-allowlist.generated.ts';
 
-export const extendedMaterials: ReactMaterials = {
+const builtinMaterials: ReactMaterials = {
   'ui.container': ContainerMaterial,
   'ui.layout': LayoutMaterial,
   'ui.form': FormMaterial,
@@ -66,7 +68,7 @@ export const extendedMaterials: ReactMaterials = {
   'ui.alert': AlertMaterial,
   'ui.loading': LoadingMaterial,
 };
-export const extendedContracts = {
+const builtinContracts = {
   ...containerContracts,
   ...groupContracts,
   ...temporalContracts,
@@ -80,3 +82,11 @@ export const extendedContracts = {
   ...dataContracts,
   ...feedbackContracts,
 };
+
+// 构建期聚合：未装扩展时 fast path 直接复用 builtin 原对象，渲染链零行为变化。
+// allowlist / resolved 由构建期生成的同目录文件注入，运行时无 fetch、无远程 descriptor。
+const collected = collectExtensions({ builtin: { materials: builtinMaterials, contracts: builtinContracts }, allowlist, resolved });
+export const extendedMaterials: ReactMaterials = collected.materials;
+export const extendedContracts = collected.contracts;
+/** 供 bundle `ir.extensions["dimlu:extensions"]` 使用的签名声明（Descriptor 全字段，无 JS 源码）。 */
+export const extensionDeclaration = collected.declaration;
