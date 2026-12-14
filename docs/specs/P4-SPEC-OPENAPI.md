@@ -132,7 +132,8 @@ CREATE INDEX idx_api_keys_tenant ON api_keys(tenant_id);
 
 ### 3.2 归属与不变量
 
-- 归属维度 = `api_keys.tenant_id`；key 只能读/写自己租户的数据——由 TenantContext(tid, sub=`ak:<keyId>`) + 既有 TenantLineInnerInterceptor 保证，**业务代码零改动**（ADR-0008 决策 3 同款）。
+- 归属维度 = `api_keys.tenant_id`；key 只能读/写自己租户的数据——由 TenantContext(tid, `userId=apiKeyId`, `subject="ak:<keyId>"`) + 既有 TenantLineInnerInterceptor 保证，**业务代码零改动**（ADR-0008 决策 3 同款）。
+- **主体形态澄清（架构师 2026-12-14 定案，N-1 活规格修订）**：`ak:<keyId>` 是**日志/审计判定用的 subject 字符串**，不是业务归属列落值。业务归属列（`draft.user_id` / `pointer.activated_by`）为 `uuid NOT NULL`（P1 §3 定版），key 态落 `apiKeyId` uuid 原值（与用户态同列同格式、零 schema 变更），通过 `api_keys.id` 等值 join 还原主体标识。契约原文「原样落字符串」属起草笔误，本行为权威表述；三层追溯链（§8.4）完整性不变。已知语义影响：key 轮换（吊销旧建新）后新 key 是新 draft owner（`uq_draft_owner` 维度 (tenant, app, owner)），用户态无影响。
 - 无乐观锁消费者：key 的生命周期操作（创建/吊销）是低频管理操作，`version` 列预留但本批不签 CAS 语义（无消费者不建实现，消费者出现时回本文件补签）。
 
 ### 3.3 `api_write_audit`（写审计表，契约 C7）
@@ -193,7 +194,7 @@ CREATE INDEX idx_audit_key ON api_write_audit(api_key_id, created_at);
 |---|---|---|
 | 无凭据 | P1 行为逐字节不变（env 注入） | 401 `missing_token` |
 | `Authorization: Bearer <jwt>` | 维持现状（env 模式无 Bearer 语义，P1 行为不变） | 用户态：`TenantContext.set(tid, sub)` |
-| `X-Api-Key: dimlu_ak_...` | **401 `api_key_not_allowed`**（env 模式无认证权威，开放面关闭，§5.4） | key 态：sha256 查表 → 活跃 → `TenantContext.set(tid, "ak:<keyId>")` |
+| `X-Api-Key: dimlu_ak_...` | **401 `api_key_not_allowed`**（env 模式无认证权威，开放面关闭，§5.4） | key 态：sha256 查表 → 活跃 → `TenantContext.set(tid, userId=apiKeyId, subject="ak:<keyId>")` |
 | Bearer 与 X-Api-Key 同现 | 同现状 | 400 `VALIDATION_FAILED`（请求形状错误，二取一与 P1 If-Match 先例同构） |
 
 - key 校验失败细分：hash 无匹配 → 401 `invalid_api_key`；`revoked_at` 非空 → 401 `revoked_api_key`。message 统一「API Key 无效或已吊销」不区分（对齐登录统一文案纪律，防 hash 猜测探测）。
@@ -311,7 +312,7 @@ key 绑定租户（`tenant_id`），**不绑定单个用户身份**做权限裁�
 
 ### 8.4 主体归属可追溯链（三层，不加第四层）
 
-key 态写的可追溯性由既有结构承担：①`api_write_audit`（哪个 key 何时写了哪个资源+结果码）；②业务表既有归属列（`draft.user_id`/`pointer.activated_by` 落 `ak:<keyId>` 主体标识——key 态注入的 sub 原样落列，与用户态同列同格式，**零 schema 变更**）；③`requestId` 贯穿审计行与结构化日志。
+key 态写的可追溯性由既有结构承担：①`api_write_audit`（哪个 key 何时写了哪个资源+结果码）；②业务表既有归属列（`draft.user_id`/`pointer.activated_by` 落 `apiKeyId` 的 **uuid 原值**——与用户态同列同格式、零 schema 变更，join `api_keys.id` 还原 `ak:<keyId>` 主体；`ak:` 字符串仅作 `TenantContext.subject` 供日志/审计判定，**不入 uuid 列**，N-1 定案）；③`requestId` 贯穿审计行与结构化日志。
 
 ---
 
@@ -363,7 +364,7 @@ key 态写的可追溯性由既有结构承担：①`api_write_audit`（哪个 k
 - [ ] **AC-OA-08**（unwanted）若 key 态写请求触发乐观锁/幂等冲突，则系统应返回 409 `REVISION_CONFLICT` 且载荷与用户态逐字节一致，服务端不存在自动覆盖/合并代码路径；第三方按 §4.5 表以既有端点完成裁决。（证据：§4.5）
 - [ ] **AC-OA-09**（event）当同一 key 的写配额（60/min）耗尽时，系统应对后续写请求返回 429 `RATE_LIMITED` + `data:{limit,resetAt,scope:"write"}`，且读请求（600/min 配额内）不受影响继续 200。（证据：`ratelimit:`、§6）
 - [ ] **AC-OA-10**（unwanted）若 Redis 不可用，则开放面读/写请求应放行（限流 fail-open）、鉴权不受影响（DB 查表），且服务端输出限流失效告警日志。（证据：§6 fail-open）
-- [ ] **AC-OA-11**（event）当 key 态写操作执行时（无论成败），系统应在**同一事务**内落一行 `api_write_audit`（含 apiKeyId/method/path/resourceType/requestId/statusCode），读操作不落审计行；key 态推稿/激活后 `draft`/`pointer` 归属列可见 `ak:<keyId>` 主体标识。（证据：`api_write_audit`、§8.4）
+- [ ] **AC-OA-11**（event）当 key 态写操作执行时（无论成败），系统应在**同一事务**内落一行 `api_write_audit`（含 apiKeyId/method/path/resourceType/requestId/statusCode），读操作不落审计行；key 态推稿/激活后 `draft`/`pointer` 归属列可见 `apiKeyId`（uuid 原值；join `api_keys.id` 还原 `ak:` 主体，N-1 定案）。（证据：`api_write_audit`、§8.4）
 - [ ] **AC-OA-12**（ubiquitous）系统应保证 key 态冻结/发布的 `gate_result`/`compiler_version`/`irFormat`/bundle 签名行为与用户态等价（同一 `CompileGatePort`），bundle 内不含发布主体标记字段。（证据：§4.6、`CompileGateContract`）
 - [ ] **AC-OA-13**（ubiquitous）系统应保证 key 态请求的租户隔离与审计不可抵赖：key 属租户 A 时对租户 B 资源逐字节无泄漏（404 语义）；`api_write_audit` 无 UPDATE/DELETE 代码路径。（证据：`uq_api_key_hash`、E09）
 - [ ] **AC-OA-14**（ubiquitous）系统应保证存量部署升级零行为变化（无 key 时与 P2-JWT 现状一致）且前端 diff 为空。（证据：§9）
@@ -433,6 +434,7 @@ key 态写的可追溯性由既有结构承担：①`api_write_audit`（哪个 k
 | 2026-12-14 | 初版契约签发（只读开放面草案：开放面圈定 C1/C2、三态分派 C3、env 关闭 C4、限流 C5、手写文档 C6；配套 ADR-0010） | 高见远 | 契约（待评审） |
 | 2026-12-14 | **含写修订**：主理人裁定开放面含写（架构师只读倾向未被采纳）。开放面 5→14 端点（读 7 + 写 7，DELETE #14 仍不开放）；新增契约 C7 写审计（`api_write_audit` 同事务落库 + 不可抵赖 + 三层追溯链 §8.4）、C8 写冲突裁决语义（409 裁决表，零新端点，永不自动覆盖）、C9 签名链路等价性（bundle 不含主体标记）；限流读写分设 600/60 + `scope` 字段；AC 10→16 条；待拍板表更新（#1 已裁定、#7 审计形态并入锁定） | 高见远（按主理人裁定修订） | 契约修订（待锁定评审） |
 | 2026-12-14 | **契约锁定**：主理人最终签字确认——含写范围（14 端点 + DELETE 不开放）与审计/配额设计全部确认；§15 待拍板表 #8 增补 DELETE 裁定行并落锁定登记；ADR-0010 状态改「已接受」 | 主理人 2026-12-14 签字 | 契约锁定 |
+| 2026-12-14 | **N-1 活规格修订（不改字段）**：key 态主体 `TenantContext` 明确拆 `userId=apiKeyId`（uuid 落 `draft.user_id`/`pointer.activated_by`，零 schema 变更）+ `subject="ak:<keyId>"`（仅日志/审计判定）；修正 §3.2/§4.3/§8.4/AC-OA-11 起草笔误，追溯链靠 join `api_keys.id` 完整。后端现实现判合规，拒绝 uuid→text 扩签（无消费者 + 高代价） | 高见远（契约签发权） | 活规格澄清 |
 
 ---
 
@@ -442,7 +444,9 @@ key 态写的可追溯性由既有结构承担：①`api_write_audit`（哪个 k
 
 ### N-1 key 态主体归属列落值形态（§3.2/§4.3/§8.4 与 uuid 列的现实对齐）
 
-契约文字写「`TenantContext.set(tid, "ak:<keyId>")`」「归属列落 `ak:<keyId>` 原样落列」。物理事实：
+**架构师定案（2026-12-14）**：接受现实现为合规，**不改 schema**。契约原文「`TenantContext.set(tid, "ak:<keyId>")`」「归属列落 `ak:<keyId>` 原样落列」属起草笔误（把日志 subject 与业务归属列混写），已按活规格修订改 §3.2/§4.3/§8.4/AC-OA-11 为「`userId=apiKeyId`（uuid 落列）+ `subject="ak:<keyId>"`（仅日志/审计判定）」。`ak:<keyId>` 不可落 uuid 列，扩签 uuid→text + `uq_draft_owner` 重建的代价（改既有 P1 列类型 + 唯一索引 + 全链回归）远大于收益，且无消费者（追溯链 join `api_keys.id` 已完整）。
+
+保留后端实现注记全文（事实与已知影响）：
 `draft.user_id` / `pointer.activated_by` 为 `uuid NOT NULL` 列（P1 §3 定版），字符串 `ak:<keyId>` 无法落列，
 且本批契约同时约束「零 schema 变更」——两约束合取下「字面原样落列」不可实现。实现取唯一可行解：
 
