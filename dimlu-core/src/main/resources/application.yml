@@ -68,6 +68,10 @@ dimlu:
     # JWT 签名密钥：独立于 bundle HMAC 密钥（ADR-0008 决策 5）；jwt 模式必填 ≥32B CSPRNG，
     # env 模式忽略；不生成默认值、不入仓、不入日志（E07/E18/E28）。
     jwt-secret: ${DIMLU_P2_JWT_SECRET:}
+  # P4-SPEC-DATA §5.3：数据面双模式（默认 demo 零行为变化）；HTTP host allowlist 默认空=全拒（SSRF 防护）
+  data:
+    mode: ${DIMLU_C2_DATA_MODE:demo}
+    http-allowlist: ${DIMLU_C2_HTTP_ALLOWLIST:}
   # bundle HMAC 签名密钥（§6.4 / ADR-0005 / AC-30）
   # 三个 env 属部署契约：kid 必填且格式受限；accepted 缺省 {}；均不得写入明文默认值。
   signing-active-kid: ${DIMLU_P1_SIGNING_ACTIVE_KID}

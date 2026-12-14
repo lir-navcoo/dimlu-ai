@@ -58,6 +58,12 @@ public class BusinessException extends RuntimeException {
                 Map.of("unsupportedOperations", ops));
     }
 
+    /** P4-SPEC-DATA §4.4：数据模型/查询声明非法（422），data.issues 沿用 P1 §4.3 issue 形状。 */
+    public static BusinessException dataQueryInvalid(java.util.List<?> issues) {
+        return new BusinessException(ErrorCode.DATA_QUERY_INVALID, 422,
+                "data query declaration invalid", issues);
+    }
+
     /** P3-SPEC §7.2（契约 C6）：编译门禁不可用（fail-closed），data 恒为空对象，不透传 node 侧细节。 */
     public static BusinessException compileGateUnavailable() {
         return new BusinessException(ErrorCode.COMPILE_GATE_UNAVAILABLE,

@@ -245,3 +245,50 @@ CREATE INDEX IF NOT EXISTS idx_audit_key         ON api_write_audit (api_key_id,
 -- 多态引用 app/draft/revision/release/pointer，不可加 FK；request_id 用于 E16 贯穿排查）。
 CREATE INDEX IF NOT EXISTS idx_audit_resource ON api_write_audit (resource_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_audit_request  ON api_write_audit (request_id);
+
+
+-- 11) data_rows 自建业务数据行（P4-SPEC-DATA §2.3，Expand 2026-12-14）
+-- 存量库变更登记（P4-SPEC-DATA §2.3，沿用手工 DDL + 惯例，无迁移工具）：
+--   备份 → 下列 CREATE TABLE/INDEX（幂等）→ 校验：
+--     既有表行数不变；\dt 多出 data_rows；新表零行。
+--   回滚（仅本地/测试）：DROP TABLE data_rows;
+--   data_rows 纳入 TenantLineConfig.TENANT_TABLES（第一列 tenant_id，E09/E11）；
+--   app_id 为第二隔离维度，复合索引以 tenant_id 打头（E17）。
+CREATE TABLE IF NOT EXISTS data_rows (
+    id          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id   uuid        NOT NULL,
+    app_id      uuid        NOT NULL,
+    model_id    text        NOT NULL,
+    data        jsonb       NOT NULL,
+    version     bigint      NOT NULL DEFAULT 1,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    updated_at  timestamptz NOT NULL DEFAULT now(),
+    deleted_at  timestamptz NULL,
+    CONSTRAINT ck_data_row_version CHECK (version > 0),
+    CONSTRAINT fk_data_row_app FOREIGN KEY (tenant_id, app_id) REFERENCES app (tenant_id, id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_data_row_tenant_id ON data_rows (tenant_id, id);
+CREATE INDEX        IF NOT EXISTS idx_data_rows_scope   ON data_rows (tenant_id, app_id, model_id, created_at DESC);
+CREATE INDEX        IF NOT EXISTS idx_data_rows_gin     ON data_rows USING GIN (data jsonb_path_ops);
+
+-- 12) data_connections 外部连接声明（P4-SPEC-DATA §2.4，Expand 2026-12-14）
+--   credential_env 只存环境变量名（^DIMLU_C2_[A-Z0-9_]+$）；凭据值永不入 DB/schema/bundle/日志（§2.4/C4）。
+--   回滚（仅本地/测试）：DROP TABLE data_connections;
+CREATE TABLE IF NOT EXISTS data_connections (
+    id            uuid    PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id     uuid    NOT NULL,
+    app_id        uuid    NOT NULL,
+    name          text    NOT NULL,
+    kind          text    NOT NULL,
+    endpoint      text    NOT NULL,
+    credential_env text   NOT NULL,
+    created_by    uuid    NOT NULL,
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    updated_at    timestamptz NOT NULL DEFAULT now(),
+    deleted_at    timestamptz NULL,
+    CONSTRAINT ck_conn_kind CHECK (kind IN ('postgres','http')),
+    CONSTRAINT ck_conn_env  CHECK (credential_env ~ '^DIMLU_C2_[A-Z0-9_]+$'),
+    CONSTRAINT fk_conn_app FOREIGN KEY (tenant_id, app_id) REFERENCES app (tenant_id, id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_conn_tenant_id ON data_connections (tenant_id, id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_conn_app_name  ON data_connections (tenant_id, app_id, name) WHERE deleted_at IS NULL;

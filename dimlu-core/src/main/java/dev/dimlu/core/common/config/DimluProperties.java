@@ -35,6 +35,7 @@ public class DimluProperties {
     private Compile compile = new Compile();
     private Storage storage = new Storage();
     private Auth auth = new Auth();
+    private Data data = new Data();
 
     public UUID getTenantId() { return tenantId; }
     public void setTenantId(UUID tenantId) { this.tenantId = tenantId; }
@@ -56,6 +57,8 @@ public class DimluProperties {
     public void setStorage(Storage storage) { this.storage = storage; }
     public Auth getAuth() { return auth; }
     public void setAuth(Auth auth) { this.auth = auth; }
+    public Data getData() { return data; }
+    public void setData(Data data) { this.data = data; }
 
     public static class Compile {
         private String mode = "structural";
@@ -124,5 +127,18 @@ public class DimluProperties {
         public void setMode(String mode) { this.mode = mode; }
         public String getJwtSecret() { return jwtSecret; }
         public void setJwtSecret(String jwtSecret) { this.jwtSecret = jwtSecret; }
+    }
+
+    /** C2 数据面双模式（P4-SPEC-DATA §5.3）：demo 默认零行为；platform 显式开启服务端查询。 */
+    public static class Data {
+        /** demo|platform；非法值由 DataModeGuard 启动失败指名字段（E18）。 */
+        private String mode = "demo";
+        /** HTTP host allowlist（逗号分隔，默认空=全拒，SSRF 防护，§2.4）。 */
+        private String httpAllowlist = "";
+
+        public String getMode() { return mode; }
+        public void setMode(String mode) { this.mode = mode; }
+        public String getHttpAllowlist() { return httpAllowlist; }
+        public void setHttpAllowlist(String httpAllowlist) { this.httpAllowlist = httpAllowlist; }
     }
 }

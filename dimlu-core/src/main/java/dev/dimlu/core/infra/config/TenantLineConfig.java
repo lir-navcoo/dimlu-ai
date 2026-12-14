@@ -23,7 +23,9 @@ import net.sf.jsqlparser.expression.StringValue;
 public class TenantLineConfig {
 
     private static final List<String> TENANT_TABLES = List.of(
-            "app", "draft", "revision", "release", "deployment_pointer", "idempotency_key");
+            "app", "draft", "revision", "release", "deployment_pointer", "idempotency_key",
+            // P4-SPEC-DATA §2.3/§2.4：数据面两表纳入租户隔离（E09/E11），app_id 为第二隔离维度
+            "data_rows", "data_connections");
 
     @Bean
     public MybatisPlusInterceptor mybatisPlusInterceptor() {
@@ -41,7 +43,7 @@ public class TenantLineConfig {
 
             @Override
             public boolean ignoreTable(String tableName) {
-                // 6 张业务表全部参与隔离；其余（如系统表）忽略
+                // 业务表（含 C2 数据面两表）全部参与隔离；其余（如系统表）忽略
                 return !TENANT_TABLES.contains(tableName.toLowerCase());
             }
         };

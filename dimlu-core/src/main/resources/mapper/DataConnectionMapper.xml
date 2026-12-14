@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.dimlu.core.data.infra.DataConnectionMapper">
+    <resultMap id="connMap" type="dev.dimlu.core.data.infra.DataConnectionDo">
+        <id property="id" column="id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="tenantId" column="tenant_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="appId" column="app_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="name" column="name"/>
+        <result property="kind" column="kind"/>
+        <result property="endpoint" column="endpoint"/>
+        <result property="credentialEnv" column="credential_env"/>
+        <result property="createdBy" column="created_by" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <result property="deletedAt" column="deleted_at"/>
+    </resultMap>
+    <sql id="cols">id, tenant_id, app_id, name, kind, endpoint, credential_env, created_by, created_at, updated_at, deleted_at</sql>
+    <select id="selectByAppAndName" resultMap="connMap">
+        SELECT <include refid="cols"/> FROM data_connections
+        WHERE app_id = #{appId} AND name = #{name} AND deleted_at IS NULL
+    </select>
+    <select id="selectByAppAndId" resultMap="connMap">
+        SELECT <include refid="cols"/> FROM data_connections
+        WHERE app_id = #{appId} AND id = #{id} AND deleted_at IS NULL
+    </select>
+</mapper>

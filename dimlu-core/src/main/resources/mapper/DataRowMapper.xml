@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.dimlu.core.data.infra.DataRowMapper">
+    <!-- SECURITY-WAIVER E04: 单语句 UPDATE 自身原子；多行 CAS 由服务层顺序编排，无跨表事务需求。
+         SECURITY-WAIVER E02: filter.field 在服务层按 active release 模型已声明字段白名单校验，
+         SQL 中仅作为 #{} 字符串参数绑定到 jsonb ->> 运算；操作符来自固定枚举（eq/contains/gt），
+         无 ${} 拼接，租户条件由 TenantLineInnerInterceptor 注入，app_id 显式携带（第二隔离维度）。 -->
+    <resultMap id="rowMap" type="dev.dimlu.core.data.infra.DataRowDo">
+        <id property="id" column="id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="tenantId" column="tenant_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="appId" column="app_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="modelId" column="model_id"/>
+        <result property="data" column="data" typeHandler="dev.dimlu.core.common.config.JsonbStringTypeHandler"/>
+        <result property="version" column="version"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <result property="deletedAt" column="deleted_at"/>
+    </resultMap>
+
+    <sql id="filterSql">
+        <foreach collection="filters" item="f">
+            <if test="f.op.name() == 'EQ'">
+                AND data -&gt;&gt; #{f.field} = #{f.value}
+            </if>
+            <if test="f.op.name() == 'CONTAINS'">
+                AND data -&gt;&gt; #{f.field} LIKE '%' || #{f.value} || '%'
+            </if>
+            <if test="f.op.name() == 'GT'">
+                AND (data -&gt;&gt; #{f.field})::numeric &gt; #{f.value}::numeric
+            </if>
+        </foreach>
+    </sql>
+
+    <select id="selectByAppAndId" resultMap="rowMap">
+        SELECT id, tenant_id, app_id, model_id, data, version, created_at, updated_at, deleted_at
+        FROM data_rows WHERE app_id = #{appId} AND id = #{rowId} AND deleted_at IS NULL
+    </select>
+
+    <select id="selectPage" resultMap="rowMap">
+        SELECT id, tenant_id, app_id, model_id, data, version, created_at, updated_at, deleted_at
+        FROM data_rows
+        WHERE app_id = #{appId} AND model_id = #{modelId} AND deleted_at IS NULL
+        <include refid="filterSql"/>
+        ORDER BY <choose>
+            <when test="sortField == 'created_at' and sortDesc">created_at DESC</when>
+            <when test="sortField == 'created_at'">created_at ASC</when>
+            <when test="sortDesc">data -&gt;&gt; #{sortField} DESC</when>
+            <otherwise>data -&gt;&gt; #{sortField} ASC</otherwise>
+        </choose>, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT count(*) FROM data_rows
+        WHERE app_id = #{appId} AND model_id = #{modelId} AND deleted_at IS NULL
+        <include refid="filterSql"/>
+    </select>
+
+    <update id="casUpdate">
+        UPDATE data_rows SET data = #{data,typeHandler=dev.dimlu.core.common.config.JsonbStringTypeHandler}, version = version + 1, updated_at = now()
+        WHERE app_id = #{appId} AND id = #{rowId} AND version = #{expectedVersion} AND deleted_at IS NULL
+    </update>
+
+    <update id="softDelete">
+        UPDATE data_rows SET deleted_at = now(), updated_at = now()
+        WHERE app_id = #{appId} AND id = #{rowId} AND deleted_at IS NULL
+    </update>
+</mapper>

@@ -8,6 +8,8 @@ public enum ErrorCode {
     NOT_FOUND(404, "资源不存在或不属于当前租户"),
     REVISION_CONFLICT(409, "版本冲突或幂等键重放体不同"),
     STORAGE_UNSUPPORTED(503, "对象存储必需操作不可用"),
+    // P4-SPEC-DATA §4.4：数据模型/查询声明非法（422）；data={issues:[{path,code,message}]}
+    DATA_QUERY_INVALID(422, "数据模型或查询声明不合法"),
     // P4-SPEC §4.4（契约 C5）：key 维度读写分设限流超限（429），data={limit,resetAt,scope}；
     // 响应由 ApiKeyOpenApiGate 写出并附带 Retry-After 头（E38，resetAt 到窗口边界）。
     RATE_LIMITED(429, "rate limit exceeded"),
