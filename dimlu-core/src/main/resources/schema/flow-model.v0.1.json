@@ -1,0 +1,176 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://dimlu.dev/schema/flow-model.v0.1.json",
+  "title": "Dimlu Flow Model Declaration v0.1",
+  "description": "P4-SPEC-ORCHESTRATION §3.2：约束 extensions['dimlu:flows'] 载荷。依据 §3.2 逐字转写（2026-12-15，前端贾思敏），待架构师复核。唯一签发位置=dimlu-core 资源侧；前端 AJV 与服务端 structural 校验共用本文件（构建期同步，禁复制内容）。此 schema 只做结构约束；步骤 id/flow id 唯一性、$path 结构前缀、触发器二选一互斥等语义规则由 TS 权威（packages/schema/packages/runtime，node sidecar）执行，Java 不复刻。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "flows"],
+  "properties": {
+    "schemaVersion": { "const": "0.1.0" },
+    "flows": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "$ref": "#/$defs/flow" }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$",
+      "maxLength": 64
+    },
+    "title": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "pathRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["$path"],
+      "properties": {
+        "$path": { "type": "string", "minLength": 1, "maxLength": 256 }
+      }
+    },
+    "literalOrPath": {
+      "anyOf": [
+        { "$ref": "#/$defs/pathRef" },
+        { "type": ["string", "number", "integer", "boolean", "null", "object", "array"] }
+      ]
+    },
+    "trigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["manual", "scheduled", "data.changed", "webhook"] },
+        "intervalMinutes": { "type": "integer", "minimum": 5, "maximum": 1440 },
+        "dailyAt": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+        "modelId": { "$ref": "#/$defs/id" },
+        "ops": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": { "enum": ["create", "update", "delete"] }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "data.changed" } }, "required": ["type"] },
+          "then": { "required": ["modelId", "ops"] }
+        }
+      ]
+    },
+    "stepQuery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "transportId"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "query" },
+        "transportId": { "$ref": "#/$defs/id" },
+        "input": { "type": "object" }
+      }
+    },
+    "stepCreateRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "modelId", "data"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "createRow" },
+        "modelId": { "$ref": "#/$defs/id" },
+        "data": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/literalOrPath" }
+        }
+      }
+    },
+    "stepUpdateRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "modelId", "rowId", "data"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "updateRow" },
+        "modelId": { "$ref": "#/$defs/id" },
+        "rowId": { "$ref": "#/$defs/pathRef" },
+        "data": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/literalOrPath" }
+        }
+      }
+    },
+    "stepDeleteRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "modelId", "rowId"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "deleteRow" },
+        "modelId": { "$ref": "#/$defs/id" },
+        "rowId": { "$ref": "#/$defs/pathRef" }
+      }
+    },
+    "stepCondition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "left", "op"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "condition" },
+        "left": { "$ref": "#/$defs/pathRef" },
+        "op": { "enum": ["eq", "ne", "gt", "lt", "gte", "lte", "exists"] },
+        "right": { "$ref": "#/$defs/literalOrPath" },
+        "onFalse": { "const": "skipRest" }
+      }
+    },
+    "stepForEach": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "items", "body"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "forEach" },
+        "items": { "$ref": "#/$defs/pathRef" },
+        "body": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/bodyStep" }
+        }
+      }
+    },
+    "step": {
+      "oneOf": [
+        { "$ref": "#/$defs/stepQuery" },
+        { "$ref": "#/$defs/stepCreateRow" },
+        { "$ref": "#/$defs/stepUpdateRow" },
+        { "$ref": "#/$defs/stepDeleteRow" },
+        { "$ref": "#/$defs/stepCondition" },
+        { "$ref": "#/$defs/stepForEach" }
+      ]
+    },
+    "bodyStep": {
+      "oneOf": [
+        { "$ref": "#/$defs/stepQuery" },
+        { "$ref": "#/$defs/stepCreateRow" },
+        { "$ref": "#/$defs/stepUpdateRow" },
+        { "$ref": "#/$defs/stepDeleteRow" },
+        { "$ref": "#/$defs/stepCondition" }
+      ]
+    },
+    "flow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "trigger", "steps"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "$ref": "#/$defs/title" },
+        "trigger": { "$ref": "#/$defs/trigger" },
+        "steps": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/step" }
+        }
+      }
+    }
+  }
+}

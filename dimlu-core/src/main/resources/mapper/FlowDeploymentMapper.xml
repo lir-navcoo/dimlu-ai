@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.dimlu.core.flow.infra.FlowDeploymentMapper">
+    <resultMap id="depMap" type="dev.dimlu.core.flow.infra.FlowDeploymentDo">
+        <id property="id" column="id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="tenantId" column="tenant_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="appId" column="app_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="releaseId" column="release_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="flowId" column="flow_id"/>
+        <result property="deploymentId" column="deployment_id"/>
+        <result property="definitionId" column="definition_id"/>
+        <result property="bpmnHash" column="bpmn_hash"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+    <sql id="cols">id, tenant_id, app_id, release_id, flow_id, deployment_id, definition_id, bpmn_hash, created_at</sql>
+    <select id="selectScoped" resultMap="depMap">
+        SELECT <include refid="cols"/> FROM flow_deployments
+        WHERE tenant_id = #{tenantId} AND app_id = #{appId} AND release_id = #{releaseId} AND flow_id = #{flowId}
+    </select>
+    <select id="listByRelease" resultMap="depMap">
+        SELECT <include refid="cols"/> FROM flow_deployments
+        WHERE tenant_id = #{tenantId} AND app_id = #{appId} AND release_id = #{releaseId}
+        ORDER BY created_at ASC
+    </select>
+</mapper>

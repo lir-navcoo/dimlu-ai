@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.dimlu.core.flow.infra.FlowWebhookMapper">
+    <resultMap id="hookMap" type="dev.dimlu.core.flow.infra.FlowWebhookDo">
+        <id property="id" column="id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="tenantId" column="tenant_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="appId" column="app_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="flowId" column="flow_id"/>
+        <result property="name" column="name"/>
+        <result property="secretHash" column="secret_hash"/>
+        <result property="enabled" column="enabled"/>
+        <result property="createdBy" column="created_by" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <result property="lastRotatedAt" column="last_rotated_at"/>
+        <result property="deletedAt" column="deleted_at"/>
+    </resultMap>
+    <sql id="cols">id, tenant_id, app_id, flow_id, name, secret_hash, enabled, created_by, created_at, updated_at, last_rotated_at, deleted_at</sql>
+
+    <!-- 显式携带 tenant_id：E09 归属条件进查询（flow_webhooks 已纳入 TENANT_TABLES，双保险同形） -->
+    <select id="selectByIdScoped" resultMap="hookMap">
+        SELECT <include refid="cols"/> FROM flow_webhooks
+        WHERE tenant_id = #{tenantId} AND app_id = #{appId} AND id = #{id} AND deleted_at IS NULL
+    </select>
+    <!-- #34 入站：tenant 由 appId 归属校验得出（controller 先查 app），查询仍显式带 app_id 维度 -->
+    <select id="selectByIdForIngress" resultMap="hookMap">
+        SELECT <include refid="cols"/> FROM flow_webhooks
+        WHERE app_id = #{appId} AND id = #{id} AND deleted_at IS NULL
+    </select>
+    <select id="countByApp" resultType="long">
+        SELECT count(*) FROM flow_webhooks
+        WHERE tenant_id = #{tenantId} AND app_id = #{appId} AND deleted_at IS NULL
+    </select>
+    <select id="listByApp" resultMap="hookMap">
+        SELECT <include refid="cols"/> FROM flow_webhooks
+        WHERE tenant_id = #{tenantId} AND app_id = #{appId} AND deleted_at IS NULL
+        ORDER BY created_at DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <update id="updateSecret">
+        UPDATE flow_webhooks SET secret_hash = #{secretHash}, last_rotated_at = #{rotatedAt},
+            updated_at = #{rotatedAt}
+        WHERE tenant_id = #{tenantId} AND app_id = #{appId} AND id = #{id} AND deleted_at IS NULL
+    </update>
+    <update id="softDelete">
+        UPDATE flow_webhooks SET deleted_at = now(), updated_at = now()
+        WHERE tenant_id = #{tenantId} AND app_id = #{appId} AND id = #{id} AND deleted_at IS NULL
+    </update>
+</mapper>
