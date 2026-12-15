@@ -44,6 +44,8 @@ public class TenantInterceptor implements HandlerInterceptor {
     private static final String API_KEY_HEADER = "X-Api-Key";
     private static final String AUTH_PATH_PREFIX = "/api/v1/auth/";
     private static final String INTERNAL_PATH_PREFIX = "/internal/";
+    /** C3 Webhook 入站面（P4-SPEC-ORCHESTRATION §8.2）：自有 secret 认证，非 C7/TenantContext 用户态。 */
+    private static final String HOOKS_PATH_PREFIX = "/api/v1/hooks/";
 
     private final DimluProperties props;
     private final AuthModeGuard authModeGuard;
@@ -92,8 +94,10 @@ public class TenantInterceptor implements HandlerInterceptor {
             return true;
         }
         String uri = request.getRequestURI();
-        if (uri.startsWith(AUTH_PATH_PREFIX) || uri.startsWith(INTERNAL_PATH_PREFIX)) {
-            // 登录前无凭证 / internal 仅容器网络：requestId 照常注入，无租户上下文（§4.3）。
+        if (uri.startsWith(AUTH_PATH_PREFIX) || uri.startsWith(INTERNAL_PATH_PREFIX)
+                || uri.startsWith(HOOKS_PATH_PREFIX)) {
+            // 登录前无凭证 / internal 仅容器网络 / #34 webhook 入站（secret 域）：
+            // requestId 照常注入，无租户上下文（§4.3）。
             // key 态对这些路径的 404 隐藏由 ApiKeyOpenApiGate 承担（AC-OA-02）。
             TenantContext.set(null, null, requestId);
             return true;

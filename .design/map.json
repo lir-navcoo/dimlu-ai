@@ -1,0 +1,308 @@
+{
+  "root": "D:\\Projects\\dimlu-ai",
+  "markers": [
+    "package.json"
+  ],
+  "totals": {
+    "codeFiles": 5272,
+    "bytes": 2763416211,
+    "lines": 7035043,
+    "pages": 1235,
+    "tests": 817
+  },
+  "entries": [
+    "src/App.tsx",
+    "src/bootstrap.ts",
+    "src/main.tsx",
+    "src/api/app.ts",
+    "src/materials/index.ts",
+    "src/router/index.ts",
+    "outputs/prod-sim-workspace/isolated/src/App.tsx",
+    "outputs/prod-sim-workspace/isolated/src/bootstrap.ts",
+    "outputs/prod-sim-workspace/isolated/src/main.tsx",
+    "outputs/prod-sim-workspace/isolated/src/api/app.ts",
+    "outputs/prod-sim-workspace/isolated/src/materials/index.ts",
+    "outputs/prod-sim-workspace/isolated/src/router/index.ts",
+    "outputs/prod-sim-workspace/candidate-source/src/App.tsx",
+    "outputs/monaco-dompurify-91/candidate/src/App.tsx",
+    "outputs/monaco-dompurify-91/candidate/src/bootstrap.ts",
+    "outputs/monaco-dompurify-91/candidate/src/main.tsx",
+    "outputs/monaco-dompurify-91/candidate/src/api/app.ts",
+    "outputs/monaco-dompurify-91/candidate/src/materials/index.ts",
+    "outputs/monaco-dompurify-91/candidate/src/router/index.ts",
+    "outputs/monaco-dompurify-91/baseline/src/App.tsx"
+  ],
+  "pages": [
+    "canvas-runtime.html",
+    "index.html",
+    ".build-application-chain-audit/canvas-runtime.html",
+    ".build-application-chain-audit/index.html",
+    ".build-page-css-verification/canvas-runtime.html",
+    ".build-page-css-verification/index.html",
+    ".build-sidebar-scroll-verification/canvas-runtime.html",
+    ".build-sidebar-scroll-verification/index.html",
+    ".build-verify-20261124/canvas-runtime.html",
+    ".build-verify-20261124/index.html",
+    ".build-verify-20261124-storage/canvas-runtime.html",
+    ".build-verify-20261124-storage/index.html",
+    "dist-p1-verify-203533/canvas-runtime.html",
+    "dist-p1-verify-203533/index.html",
+    "dist-release/canvas-runtime.html",
+    "dist-release/index.html",
+    "dist-ui-check/canvas-runtime.html",
+    "dist-ui-check/index.html",
+    "dist-ui-check-final/canvas-runtime.html",
+    "dist-ui-check-final/index.html",
+    "outputs/dimlu-readme-preview.html",
+    "src/App.tsx",
+    "src/ApplicationRuntimeHost.tsx",
+    "src/BooleanMaterial.tsx",
+    "src/main.tsx",
+    "src/materials.tsx",
+    "src/MobilePreview.tsx",
+    "src/SelectMaterial.tsx",
+    "tests/action-acceptance.test.tsx",
+    "tests/action-authoring.test.tsx",
+    "tests/action-branch-editor.test.tsx",
+    "tests/application-navigation.test.tsx",
+    "tests/application-runtime-host.test.tsx",
+    "tests/boolean-material.test.tsx",
+    "tests/bulk-duplicate-tabs-runtime.test.tsx",
+    "tests/bulk-duplicate-ui.test.tsx",
+    "tests/canvas-context-menu.test.tsx",
+    "tests/canvas-document-host.test.tsx",
+    "tests/canvas-parent-selection.test.tsx",
+    "tests/canvas-resize.test.tsx"
+  ],
+  "tests": [
+    "tests/action-acceptance.test.tsx",
+    "tests/action-authoring.test.tsx",
+    "tests/action-branch-editor.test.tsx",
+    "tests/action-commands.test.ts",
+    "tests/api-client.test.ts",
+    "tests/app-identity.test.ts",
+    "tests/application-directory.test.ts",
+    "tests/application-methods.test.ts",
+    "tests/application-navigation.test.tsx",
+    "tests/application-runtime-host.test.tsx",
+    "tests/boolean-material.test.tsx",
+    "tests/bootstrap.test.ts",
+    "tests/bulk-duplicate-tabs-runtime.test.tsx",
+    "tests/bulk-duplicate-ui.test.tsx",
+    "tests/canvas-context-menu.test.tsx",
+    "tests/canvas-document-host.test.tsx",
+    "tests/canvas-parent-selection.test.tsx",
+    "tests/canvas-resize.test.tsx",
+    "tests/canvas-stage-app.test.tsx",
+    "tests/canvas-stage-geometry.test.ts"
+  ],
+  "bigFiles": [
+    {
+      "path": "outputs/monaco-dompurify-91/dev-cache/deps/format-DKAKPAXL.js",
+      "lines": 110379
+    },
+    {
+      "path": ".cache-quarantine-outside/.cache-quarantine/.vite-ux-acceptance-stage-5187/deps/format-BGwWyUa6.js",
+      "lines": 110131
+    },
+    {
+      "path": ".cache-quarantine-outside/.cache-quarantine/.vite-ux-acceptance-5188/deps/format-BGwWyUa6.js",
+      "lines": 110131
+    },
+    {
+      "path": ".cache-quarantine-outside/.cache-quarantine/.vite/deps/format-BGwWyUa6.js",
+      "lines": 110131
+    },
+    {
+      "path": ".cache-quarantine-outside/.cache-quarantine/.vite/deps_temp_35784a7a/format-BGwWyUa6.js",
+      "lines": 110131
+    },
+    {
+      "path": ".cache-quarantine-outside/.cache-quarantine/.vite/deps_temp_3b7e7c66/format-BGwWyUa6.js",
+      "lines": 110131
+    },
+    {
+      "path": ".cache-quarantine-outside/.cache-quarantine/.vite/deps_temp_6800d6d0/format-BGwWyUa6.js",
+      "lines": 110131
+    },
+    {
+      "path": ".cache-quarantine-outside/.cache-quarantine/.vite/deps_temp_6940cd02/format-BGwWyUa6.js",
+      "lines": 110131
+    },
+    {
+      "path": ".cache-quarantine-outside/.cache-quarantine/.vite/deps_temp_89260865/format-BGwWyUa6.js",
+      "lines": 110131
+    },
+    {
+      "path": ".cache-quarantine-outside/.cache-quarantine/.vite/deps_temp_93802779/format-BGwWyUa6.js",
+      "lines": 110131
+    },
+    {
+      "path": ".cache-quarantine-outside/.cache-quarantine/.vite/deps_temp_ab5445fe/format-BGwWyUa6.js",
+      "lines": 110131
+    },
+    {
+      "path": "outputs/monaco-dompurify-91/dev-cache/deps/lucide-react.js",
+      "lines": 68216
+    },
+    {
+      "path": ".cache-quarantine-outside/.cache-quarantine/.vite-ux-acceptance-stage-5187/deps/lucide-react.js",
+      "lines": 68216
+    },
+    {
+      "path": ".cache-quarantine-outside/.cache-quarantine/.vite-ux-acceptance-5188/deps/lucide-react.js",
+      "lines": 68216
+    },
+    {
+      "path": ".cache-quarantine-outside/.cache-quarantine/.vite/deps/lucide-react.js",
+      "lines": 68216
+    },
+    {
+      "path": ".cache-quarantine-outside/.cache-quarantine/.vite/deps_temp_35784a7a/lucide-react.js",
+      "lines": 68216
+    },
+    {
+      "path": ".cache-quarantine-outside/.cache-quarantine/.vite/deps_temp_3b7e7c66/lucide-react.js",
+      "lines": 68216
+    },
+    {
+      "path": ".cache-quarantine-outside/.cache-quarantine/.vite/deps_temp_6800d6d0/lucide-react.js",
+      "lines": 68216
+    },
+    {
+      "path": ".cache-quarantine-outside/.cache-quarantine/.vite/deps_temp_6940cd02/lucide-react.js",
+      "lines": 68216
+    },
+    {
+      "path": ".cache-quarantine-outside/.cache-quarantine/.vite/deps_temp_89260865/lucide-react.js",
+      "lines": 68216
+    }
+  ],
+  "buckets": {
+    "outputs": {
+      "files": 2346,
+      "lines": 2347000
+    },
+    ".cache-quarantine-outside": {
+      "files": 1228,
+      "lines": 3422234
+    },
+    ".workbuddy": {
+      "files": 719,
+      "lines": 165354
+    },
+    "tests": {
+      "files": 207,
+      "lines": 58228
+    },
+    "src": {
+      "files": 168,
+      "lines": 42569
+    },
+    "dist-ui-check": {
+      "files": 114,
+      "lines": 276793
+    },
+    "dimlu-core": {
+      "files": 87,
+      "lines": 5963
+    },
+    "evidence": {
+      "files": 63,
+      "lines": 138791
+    },
+    "packages": {
+      "files": 51,
+      "lines": 10300
+    },
+    "scripts": {
+      "files": 46,
+      "lines": 13542
+    },
+    ".build-application-chain-audit": {
+      "files": 31,
+      "lines": 69322
+    },
+    ".build-page-css-verification": {
+      "files": 31,
+      "lines": 69322
+    },
+    ".build-sidebar-scroll-verification": {
+      "files": 31,
+      "lines": 69322
+    },
+    "dist-p1-verify-203533": {
+      "files": 31,
+      "lines": 69322
+    },
+    ".build-verify-20261124": {
+      "files": 29,
+      "lines": 69220
+    }
+  },
+  "dependencies": [
+    "@base-ui/react",
+    "@platejs/basic-nodes",
+    "@platejs/indent",
+    "@platejs/list",
+    "@platejs/utils",
+    "ajv",
+    "clsx",
+    "jsep",
+    "lucide-react",
+    "monaco-editor",
+    "platejs",
+    "postcss",
+    "postcss-selector-parser",
+    "qrcode",
+    "react",
+    "react-dom",
+    "sucrase",
+    "tailwind-merge"
+  ],
+  "dependencyCount": 18,
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "schema:export": "node --experimental-strip-types scripts/export-artifacts.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "preview": "vite preview --host 127.0.0.1",
+    "preview:lan": "node scripts/preview-lan.mjs"
+  },
+  "readFirst": [
+    {
+      "path": "src/App.tsx",
+      "why": "入口：从这里能看清启动顺序与全局装配"
+    },
+    {
+      "path": "src/bootstrap.ts",
+      "why": "入口：从这里能看清启动顺序与全局装配"
+    },
+    {
+      "path": "src/main.tsx",
+      "why": "入口：从这里能看清启动顺序与全局装配"
+    },
+    {
+      "path": "canvas-runtime.html",
+      "why": "页面：从这里能看清呈现层约定"
+    },
+    {
+      "path": "index.html",
+      "why": "页面：从这里能看清呈现层约定"
+    },
+    {
+      "path": ".build-application-chain-audit/canvas-runtime.html",
+      "why": "页面：从这里能看清呈现层约定"
+    },
+    {
+      "path": "outputs/monaco-dompurify-91/dev-cache/deps/format-DKAKPAXL.js",
+      "why": "最长的文件（110379 行）：通常是最需要拆的"
+    },
+    {
+      "path": ".cache-quarantine-outside/.cache-quarantine/.vite-ux-acceptance-stage-5187/deps/format-BGwWyUa6.js",
+      "why": "最长的文件（110131 行）：通常是最需要拆的"
+    }
+  ]
+}

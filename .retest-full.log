@@ -1,0 +1,881 @@
+
+> dimlu-ai@0.1.0 test
+> vitest run
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.1 [39m[90mD:/Projects/dimlu-ai[39m
+
+ [32m✓[39m tests/form-panel.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 24382[2mms[22m[39m
+   [32m✓[39m field binding panel [2m(4)[22m
+     [33m[2m✓[22m[39m authors a form, binds text and numeric inputs, validates and submits without editing JSON definitions[33m 8818[2mms[22m[39m
+     [33m[2m✓[22m[39m retains invalid drafts and preview, applies field edits once and supports undo and unbinding[33m 6224[2mms[22m[39m
+     [33m[2m✓[22m[39m edits boolean field conditions and rejects invalid conditions before applying them[33m 6161[2mms[22m[39m
+     [33m[2m✓[22m[39m shows blockers for field deletion and preserves expression rules while editing ordinary settings[33m 3173[2mms[22m[39m
+ [32m✓[39m tests/project-storage-app.test.tsx [2m([22m[2m13 tests[22m[2m)[22m[33m 25836[2mms[22m[39m
+   [32m✓[39m workbench saved project recovery [2m(13)[22m
+     [33m[2m✓[22m[39m shows the remote draft save action only when the server-draft flag is enabled[33m 1378[2mms[22m[39m
+     [33m[2m✓[22m[39m creates a UUID app, waits for explicit import, then saves only the latest remote draft with If-Match[33m 3222[2mms[22m[39m
+     [33m[2m✓[22m[39m preserves local edits when an explicit remote draft save receives a version conflict[33m 1976[2mms[22m[39m
+     [33m[2m✓[22m[39m clears the stale publish error after confirming the first local draft upload[33m 1005[2mms[22m[39m
+     [33m[2m✓[22m[39m flushes committed work immediately with Ctrl/Cmd+S but keeps Schema drafts separate[33m 1434[2mms[22m[39m
+     [33m[2m✓[22m[39m persists committed edits/Undo on pagehide and rebuilds in edit mode without preview values or history[33m 2432[2mms[22m[39m
+     [33m[2m✓[22m[39m restores a query page without entering preview or executing onEnter[33m 483[2mms[22m[39m
+     [33m[2m✓[22m[39m preserves bad raw storage through selection/layout/unmount and requires Dialog confirmation to replace[33m 4265[2mms[22m[39m
+     [33m[2m✓[22m[39m requires explicit reset and rebuilds the document/session[33m 1010[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps write failures visible, preserves current memory and retries the latest committed Schema[33m 6768[2mms[22m[39m
+     [33m[2m✓[22m[39m does not offer raw-text export and leaves an unapplied Schema draft out of recovery[33m 1591[2mms[22m[39m
+ [32m✓[39m tests/workbench-optimization.test.tsx [2m([22m[2m15 tests[22m[2m)[22m[33m 28784[2mms[22m[39m
+   [32m✓[39m workbench organization and session state [2m(15)[22m
+     [33m[2m✓[22m[39m shows a compact basic palette with SVG icons and no manual insertion or demo materials[33m 1437[2mms[22m[39m
+     [33m[2m✓[22m[39m adds consecutive materials with keyboard insertion into an explicit slot without switching tabs[33m 2812[2mms[22m[39m
+     [33m[2m✓[22m[39m retains an invalid expression draft after node changes and reparenting to the mobile inspector[33m 1884[2mms[22m[39m
+     [33m[2m✓[22m[39m opens the property tab directly from a single selected tree row on narrow screens[33m 2293[2mms[22m[39m
+     [33m[2m✓[22m[39m retains unsaved field rules across tabs, selections, unrelated document edits and responsive drawers[33m 3502[2mms[22m[39m
+     [33m[2m✓[22m[39m requires explicit acknowledgement when undo changes a field with a dirty draft[33m 3605[2mms[22m[39m
+     [33m[2m✓[22m[39m preserves a Schema draft and marks conflicts while keeping properties available beside debugging[33m 2256[2mms[22m[39m
+     [33m[2m✓[22m[39m resizes and collapses panels without resetting React state and remembers dimensions[33m 1315[2mms[22m[39m
+     [33m[2m✓[22m[39m creates a standalone model field after editing a bound field without changing its binding[33m 2919[2mms[22m[39m
+     [33m[2m✓[22m[39m searches and folds the tree and locates a selected node hidden by the query[33m 1852[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps the covered canvas out of keyboard navigation during mobile debugging[33m 967[2mms[22m[39m
+     [33m[2m✓[22m[39m retains a manually selected data field when crossing responsive breakpoints[33m 2764[2mms[22m[39m
+     [33m[2m✓[22m[39m searches page navigation and exposes import through the file menu without export entries[33m 758[2mms[22m[39m
+ [32m✓[39m tests/editor-page-management-ui.test.tsx [2m([22m[2m41 tests[22m[2m)[22m[33m 28975[2mms[22m[39m
+   [32m✓[39m page management authoring UI [2m(38)[22m
+     [33m[2m✓[22m[39m reveals matches inside collapsed groups and restores folds when clearing the query[32m 300[2mms[22m[39m
+     [33m[2m✓[22m[39m creates only on explicit save, renames, duplicates, reorders and sets entry[33m 704[2mms[22m[39m
+     [33m[2m✓[22m[39m create updates the route and restores its page after reload[33m 589[2mms[22m[39m
+     [33m[2m✓[22m[39m duplicate updates the route and restores its page after reload[33m 388[2mms[22m[39m
+     [33m[2m✓[22m[39m opens the existing page management panel from the page switcher[33m 528[2mms[22m[39m
+     [33m[2m✓[22m[39m opens enter actions for the active page even when the switcher search has no match[33m 534[2mms[22m[39m
+     [33m[2m✓[22m[39m opens application settings as a separate route and saves app title and entry page[33m 982[2mms[22m[39m
+     [33m[2m✓[22m[39m renames an application ID and keeps its storage and editor route usable[33m 739[2mms[22m[39m
+     [33m[2m✓[22m[39m creates and persists a custom JavaScript method from application settings[33m 1306[2mms[22m[39m
+     [33m[2m✓[22m[39m ignores a late method test result after the test input changes[33m 456[2mms[22m[39m
+     [33m[2m✓[22m[39m opens shared methods from page logic without leaving the current page or panel[33m 833[2mms[22m[39m
+     [33m[2m✓[22m[39m discards cancelled method drafts and requires confirmation to delete a saved method[33m 771[2mms[22m[39m
+     [33m[2m✓[22m[39m shows saved calls across pages and blocks deletion of a referenced method[33m 375[2mms[22m[39m
+     [33m[2m✓[22m[39m edits and locates method calls while preserving drafts at 1280px[33m 3206[2mms[22m[39m
+     [33m[2m✓[22m[39m edits and locates method calls while preserving drafts at 390px[33m 3244[2mms[22m[39m
+     [33m[2m✓[22m[39m filters shared methods and returns focus to search when a renamed result disappears[33m 599[2mms[22m[39m
+     [33m[2m✓[22m[39m uses shared actions from a component event and preserves its unsaved action draft[33m 3047[2mms[22m[39m
+     [33m[2m✓[22m[39m executes app.navigate while previewing and updates the editor page route[33m 655[2mms[22m[39m
+     [33m[2m✓[22m[39m creates an isolated blank application and switches back to the migrated project[33m 545[2mms[22m[39m
+     [33m[2m✓[22m[39m edits a new blank app, runs the committed in-memory revision and restores it after save[33m 660[2mms[22m[39m
+     [33m[2m✓[22m[39m resets a blank app in place without overwriting its ID or another project[33m 638[2mms[22m[39m
+     [33m[2m✓[22m[39m restores the matching editor application on browser back and forward[33m 1122[2mms[22m[39m
+     [33m[2m✓[22m[39m retains unsaved committed edits when switch cannot flush them[33m 485[2mms[22m[39m
+     [33m[2m✓[22m[39m retains unsaved committed edits when rename cannot flush them[33m 816[2mms[22m[39m
+     [33m[2m✓[22m[39m copies the latest committed edits without drafts (save fails: false)[33m 651[2mms[22m[39m
+     [33m[2m✓[22m[39m copies the latest committed edits without drafts (save fails: true)[33m 394[2mms[22m[39m
+     [33m[2m✓[22m[39m duplicates an application and confirms directory removal without deleting saved bytes[33m 745[2mms[22m[39m
+     [33m[2m✓[22m[39m requires explicit replacement for entry deletion, starts focus on Cancel and restores stable focus[33m 364[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps deleted-page lifecycle drafts available to Undo without giving them to a new page[33m 310[2mms[22m[39m
+   [32m✓[39m page management App persistence [2m(3)[22m
+     [33m[2m✓[22m[39m restores authored order, entry and valid selection after storage reload and keeps top page switcher[33m 1703[2mms[22m[39m
+[90mstdout[2m | tests/local-clipboard-strict-diagnostic.test.tsx[2m > [22m[2m052 real default App StrictMode diagnostic, no production or subject mocks[2m > [22m[2mcanvas strict=false focused C/V versus original menu and Canvas Z
+[22m[39m052-default-app-diagnostic {"strict":false,"domain":"canvas","exactFocus":true,"initialNodes":36,"copyConsumed":true,"keyboardCopyAvailable":true,"originalCopyEnabled":true,"originalCopyAvailable":true,"pasteConsumed":true,"keyboardPasteDelta":1,"originalMenuPasteDelta":1,"undoConsumed":true,"undoDelta":-1}
+
+[90mstdout[2m | tests/local-clipboard-strict-diagnostic.test.tsx[2m > [22m[2m052 real default App StrictMode diagnostic, no production or subject mocks[2m > [22m[2mcanvas strict=true focused C/V versus original menu and Canvas Z
+[22m[39m052-default-app-diagnostic {"strict":true,"domain":"canvas","exactFocus":true,"initialNodes":36,"copyConsumed":true,"keyboardCopyAvailable":true,"originalCopyEnabled":true,"originalCopyAvailable":true,"pasteConsumed":true,"keyboardPasteDelta":1,"originalMenuPasteDelta":1,"undoConsumed":true,"undoDelta":-1}
+
+[90mstdout[2m | tests/local-clipboard-strict-diagnostic.test.tsx[2m > [22m[2m052 real default App StrictMode diagnostic, no production or subject mocks[2m > [22m[2mtree strict=true focused C/V versus original menu and Canvas Z
+[22m[39m052-default-app-diagnostic {"strict":true,"domain":"tree","exactFocus":true,"initialNodes":36,"copyConsumed":true,"keyboardCopyAvailable":true,"originalCopyEnabled":true,"originalCopyAvailable":true,"pasteConsumed":true,"keyboardPasteDelta":1,"originalMenuPasteDelta":1,"undoConsumed":true,"undoDelta":-1}
+
+ [32m✓[39m tests/local-clipboard-strict-diagnostic.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 14454[2mms[22m[39m
+   [32m✓[39m 052 real default App StrictMode diagnostic, no production or subject mocks [2m(4)[22m
+     [33m[2m✓[22m[39m empty adapter bootstrap selects workspace then real tree publication enables focused canvas C/V[33m 2941[2mms[22m[39m
+     [33m[2m✓[22m[39m canvas strict=false focused C/V versus original menu and Canvas Z[33m 4191[2mms[22m[39m
+     [33m[2m✓[22m[39m canvas strict=true focused C/V versus original menu and Canvas Z[33m 4428[2mms[22m[39m
+     [33m[2m✓[22m[39m tree strict=true focused C/V versus original menu and Canvas Z[33m 2894[2mms[22m[39m
+ [32m✓[39m tests/editor-react.test.tsx [2m([22m[2m9 tests[22m[2m)[22m[33m 14509[2mms[22m[39m
+   [32m✓[39m authoring workbench [2m(9)[22m
+     [33m[2m✓[22m[39m edits the selected title immediately and undoes a complete focus session[33m 1733[2mms[22m[39m
+     [33m[2m✓[22m[39m retains the accepted preview for invalid expressions and applies valid JavaScript expressions[33m 1015[2mms[22m[39m
+     [33m[2m✓[22m[39m preserves form input when selecting nodes and keeps field-owned properties managed[33m 1053[2mms[22m[39m
+     [33m[2m✓[22m[39m removes an optional property and inserts and deletes a component with undo[33m 3353[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps state references until explicitly replaced and supports named slot insertion[33m 1511[2mms[22m[39m
+     [33m[2m✓[22m[39m roundtrips editor changes through the shared Schema import surface[33m 1828[2mms[22m[39m
+     [33m[2m✓[22m[39m edits numeric values without coercing incomplete input and leaves unbound controls read-only[33m 1356[2mms[22m[39m
+     [33m[2m✓[22m[39m applies boolean, select and structured JSON setters using their actual types[33m 2484[2mms[22m[39m
+[90mstderr[2m | tests/select.test.tsx[2m > [22m[2mtyped select material[2m > [22m[2mbinds number values, validates clear and resets without coercion
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/select.test.tsx[2m > [22m[2mtyped select material[2m > [22m[2mbinds number values, validates clear and resets without coercion
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/select.test.tsx[2m > [22m[2mtyped select material[2m > [22m[2mbinds string values, validates clear and resets without coercion
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/select.test.tsx[2m > [22m[2mtyped select material[2m > [22m[2mbinds string values, validates clear and resets without coercion
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/select.test.tsx[2m > [22m[2mtyped select material[2m > [22m[2mbinds string values, validates clear and resets without coercion
+[22m[39mThe current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/select.test.tsx[2m > [22m[2mtyped select material[2m > [22m[2mbinds string values, validates clear and resets without coercion
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/select.test.tsx[2m > [22m[2mtyped select material[2m > [22m[2mbinds string values, validates clear and resets without coercion
+[22m[39mThe current testing environment is not configured to support act(...)
+
+ [32m✓[39m tests/session-fragments-lifetime.test.tsx [2m([22m[2m80 tests[22m[2m)[22m[33m 21018[2mms[22m[39m
+   [32m✓[39m saved author callbacks and prompt lifetime never revive after observed authority changes [2m(49)[22m
+     [33m[2m✓[22m[39m code publication roundtrip without any intervening input invocation permanently retires its old input owner[33m 397[2mms[22m[39m
+     [33m[2m✓[22m[39m retained name input refuses live pending before render, remains expired after return and fresh typing works[33m 368[2mms[22m[39m
+     [33m[2m✓[22m[39m retained name input refuses live code before render, remains expired after return and fresh typing works[33m 359[2mms[22m[39m
+     [33m[2m✓[22m[39m save old callback refuses document-return while a fresh valid return works[33m 322[2mms[22m[39m
+     [33m[2m✓[22m[39m save old callback refuses preview-return while a fresh valid return works[33m 311[2mms[22m[39m
+     [33m[2m✓[22m[39m save old callback refuses enabled-return while a fresh valid return works[33m 333[2mms[22m[39m
+     [33m[2m✓[22m[39m save old callback refuses plan-undo while a fresh valid return works[33m 313[2mms[22m[39m
+     [33m[2m✓[22m[39m save old callback refuses rawmulti-return while a fresh valid return works[33m 303[2mms[22m[39m
+     [33m[2m✓[22m[39m save old callback refuses page-return while a fresh valid return works[33m 306[2mms[22m[39m
+     [33m[2m✓[22m[39m save old callback refuses rendered-drag-return while a fresh valid return works[33m 327[2mms[22m[39m
+     [33m[2m✓[22m[39m insert old callback refuses document-return while a fresh valid return works[33m 318[2mms[22m[39m
+     [33m[2m✓[22m[39m insert old callback refuses preview-return while a fresh valid return works[33m 343[2mms[22m[39m
+     [33m[2m✓[22m[39m insert old callback refuses plan-undo while a fresh valid return works[33m 311[2mms[22m[39m
+     [33m[2m✓[22m[39m insert old callback refuses rawmulti-return while a fresh valid return works[33m 307[2mms[22m[39m
+     [33m[2m✓[22m[39m insert old callback refuses clipboard-publication while a fresh valid return works[32m 300[2mms[22m[39m
+     [33m[2m✓[22m[39m insert old callback refuses rendered-drag-return while a fresh valid return works[33m 327[2mms[22m[39m
+     [33m[2m✓[22m[39m remove old callback refuses document-return while a fresh valid return works[33m 337[2mms[22m[39m
+     [33m[2m✓[22m[39m remove old callback refuses preview-return while a fresh valid return works[33m 340[2mms[22m[39m
+     [33m[2m✓[22m[39m remove old callback refuses code-return while a fresh valid return works[33m 322[2mms[22m[39m
+     [33m[2m✓[22m[39m remove old callback refuses plan-undo while a fresh valid return works[33m 325[2mms[22m[39m
+     [33m[2m✓[22m[39m remove old callback refuses rawmulti-return while a fresh valid return works[33m 329[2mms[22m[39m
+     [33m[2m✓[22m[39m remove old callback refuses fragment-publication while a fresh valid return works[33m 304[2mms[22m[39m
+     [33m[2m✓[22m[39m remove old callback refuses clipboard-publication while a fresh valid return works[33m 312[2mms[22m[39m
+     [33m[2m✓[22m[39m remove old callback refuses rendered-drag-return while a fresh valid return works[33m 327[2mms[22m[39m
+     [33m[2m✓[22m[39m before-render publication expires save permanently despite Undo return[33m 304[2mms[22m[39m
+     [33m[2m✓[22m[39m same-event pending save observes interaction and cannot revive after cancel[33m 305[2mms[22m[39m
+     [33m[2m✓[22m[39m same-event pending insert observes interaction and cannot revive after cancel[33m 343[2mms[22m[39m
+     [33m[2m✓[22m[39m same-event pending remove observes interaction and cannot revive after cancel[33m 305[2mms[22m[39m
+     [33m[2m✓[22m[39m old save and input captures reject draft text ABA while fresh save accepts the new record[33m 370[2mms[22m[39m
+     [33m[2m✓[22m[39m old Cancel and onOpenChange cannot close a newer confirmation; removed summary cannot be confirmed[33m 353[2mms[22m[39m
+   [32m✓[39m saved-fragment own synchronous operation receipts preserve feedback and draft authority [2m(31)[22m
+     [33m[2m✓[22m[39m remove error belongs only to its exact prompt and cannot leak through Cancel or a new confirmation[33m 309[2mms[22m[39m
+ [32m✓[39m tests/drag-react.test.tsx [2m([22m[2m14 tests[22m[2m)[22m[33m 22936[2mms[22m[39m
+   [32m✓[39m drag authoring [2m(14)[22m
+     [33m[2m✓[22m[39m accepts the first component on the empty canvas drop zone and restores it on undo[33m 1000[2mms[22m[39m
+     [33m[2m✓[22m[39m offers the root as a keyboard drop target and hides the empty hint in preview[33m 1011[2mms[22m[39m
+     [33m[2m✓[22m[39m restores the empty canvas guide through a real Ctrl+Z keyboard undo and Ctrl+Y redo[33m 880[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps the same canvas and tree drop targets when a drag starts or changes target[33m 1022[2mms[22m[39m
+     [33m[2m✓[22m[39m starts keyboard dragging from the focused canvas without an overlay handle[33m 1124[2mms[22m[39m
+     [33m[2m✓[22m[39m drags the selected component body with stable capture and a movement threshold[33m 1440[2mms[22m[39m
+     [33m[2m✓[22m[39m drags a selected container from its children and permits click selection without moving[33m 1063[2mms[22m[39m
+     [33m[2m✓[22m[39m ignores cancellation from another pointer and cancels when its own capture is lost[33m 1054[2mms[22m[39m
+     [33m[2m✓[22m[39m inserts material into a named slot, reorders it, undoes once and roundtrips the result[33m 2938[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects cyclic and scope-breaking destinations before drop and cancels without history[33m 1466[2mms[22m[39m
+     [33m[2m✓[22m[39m exposes empty page, layout and slot targets and hides them in preview mode[33m 2835[2mms[22m[39m
+     [33m[2m✓[22m[39m shows why conditional and field nodes are invisible while keeping preview visibility unchanged[33m 697[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps native state, cancels on document changes and blocks page switching until drag is canceled[33m 3962[2mms[22m[39m
+     [33m[2m✓[22m[39m uses pointer thresholds, fresh release hit testing, cancellation and a single undo step[33m 2434[2mms[22m[39m
+[90mstderr[2m | tests/select.test.tsx[2m > [22m[2mtyped select material[2m > [22m[2mupdates expression options, preserves unavailable values and recovers after invalid data
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+ [32m✓[39m tests/select.test.tsx [2m([22m[2m12 tests[22m[2m)[22m[33m 13378[2mms[22m[39m
+   [32m✓[39m typed select material [2m(7)[22m
+     [33m[2m✓[22m[39m previews a freshly inserted select without binding, preserves local selection across modes and keeps Schema unchanged[33m 3386[2mms[22m[39m
+   [32m✓[39m select authoring guards [2m(5)[22m
+     [33m[2m✓[22m[39m adds numeric options and treats each apply as a separate undo step[33m 2769[2mms[22m[39m
+     [33m[2m✓[22m[39m edits options atomically, retains invalid drafts and supports undo[33m 3074[2mms[22m[39m
+     [33m[2m✓[22m[39m inserts from palette and creates a numeric field from numeric options[33m 3315[2mms[22m[39m
+ [32m✓[39m tests/editor-overlay-focus.test.tsx [2m([22m[2m13 tests[22m[2m)[22m[33m 13802[2mms[22m[39m
+   [32m✓[39m host-only overlay presentation preserves React and runtime ownership [2m(3)[22m
+     [33m[2m✓[22m[39m retains Hook tokens, local state, Portal hosts, bound Form and row identities across page, sibling and nested presentation changes[33m 345[2mms[22m[39m
+   [32m✓[39m editor overlay scope follows explicit selection without changing business ownership [2m(10)[22m
+     [33m[2m✓[22m[39m starts with compact placeholders and switches one scope between sibling and nested overlays, preserving body and footer DOM[33m 1930[2mms[22m[39m
+     [33m[2m✓[22m[39m opens exactly one repeated instance and preserves an explicitly selected second canvas instance[33m 886[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps a nested overlay in a footer slot reachable through the ancestor without replacing its footer or portal[33m 494[2mms[22m[39m
+     [33m[2m✓[22m[39m places the selected component toolbar below the visible sticky scope banner without covering the return action[33m 704[2mms[22m[39m
+     [33m[2m✓[22m[39m prefers the currently measurable repeated instance when tree selection supplies only the shared definition[33m 733[2mms[22m[39m
+     [33m[2m✓[22m[39m does not force hidden or empty-repeat targets into business DOM when selecting their definitions or descendants[33m 821[2mms[22m[39m
+     [33m[2m✓[22m[39m freezes the current scope throughout a pending pointer gesture and never replays a rejected scope change after release[33m 1332[2mms[22m[39m
+     [33m[2m✓[22m[39m freezes the current scope during active keyboard dragging and does not switch it on cancellation[33m 1345[2mms[22m[39m
+     [33m[2m✓[22m[39m restores the real preview Drawer and preserves its local Select value across design scope changes and return to the page[33m 2572[2mms[22m[39m
+     [33m[2m✓[22m[39m intercepts design confirm, close, input and form reset without invoking real authored callbacks or changing business state[33m 2481[2mms[22m[39m
+ [32m✓[39m tests/canvas.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[33m 13533[2mms[22m[39m
+   [32m✓[39m canvas selection and structural authoring [2m(8)[22m
+     [33m[2m✓[22m[39m selects the nearest node, synchronizes the tree and property panel and keeps the debug view open[33m 1320[2mms[22m[39m
+     [33m[2m✓[22m[39m blocks form actions in edit mode and keeps form data when switching modes and selecting[33m 1884[2mms[22m[39m
+     [33m[2m✓[22m[39m preserves native React hook state and prevents component event handlers in edit mode[33m 1147[2mms[22m[39m
+     [33m[2m✓[22m[39m copies a selected heading, edits it, moves it into a container, undoes and roundtrips JSON[33m 4564[2mms[22m[39m
+     [33m[2m✓[22m[39m reorders siblings with keyboard dragging[33m 1370[2mms[22m[39m
+     [33m[2m✓[22m[39m selects slot content and rejects loss of required slot scope without changing the preview[33m 1269[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps an empty repeated definition selectable without business requests in design mode[33m 709[2mms[22m[39m
+     [33m[2m✓[22m[39m selects a shared definition from repeated instances[33m 1267[2mms[22m[39m
+ [32m✓[39m tests/local-history-app.test.tsx [2m([22m[2m16 tests[22m[2m)[22m[33m 13429[2mms[22m[39m
+   [32m✓[39m genuine App history runtime replacement and focus ownership [2m(10)[22m
+     [33m[2m✓[22m[39m local Undo and Redo focus genuinely new roots across real no-Canvas loading gaps[33m 2035[2mms[22m[39m
+     [33m[2m✓[22m[39m history handoff expires during the genuine disposal gap after focus[33m 1180[2mms[22m[39m
+     [33m[2m✓[22m[39m history handoff expires during the genuine disposal gap after pointer[33m 1100[2mms[22m[39m
+     [33m[2m✓[22m[39m history handoff expires during the genuine disposal gap after selection[33m 1310[2mms[22m[39m
+     [33m[2m✓[22m[39m history handoff expires during the genuine disposal gap after page[33m 1437[2mms[22m[39m
+     [33m[2m✓[22m[39m history handoff expires during the genuine disposal gap after plan[33m 1214[2mms[22m[39m
+     [33m[2m✓[22m[39m history handoff expires during the genuine disposal gap after mode[33m 988[2mms[22m[39m
+     [33m[2m✓[22m[39m 390px actual Sidebar tree host recovers complete bulk-deleted selection[33m 1531[2mms[22m[39m
+     [33m[2m✓[22m[39m 760px actual Sidebar tree host recovers complete bulk-deleted selection[33m 1463[2mms[22m[39m
+     [33m[2m✓[22m[39m toolbar Undo/Redo retain user toolbar focus across actual runtime replacements[33m 1129[2mms[22m[39m
+[90mstderr[2m | tests/multi-select.test.tsx[2m > [22m[2mmultiple select[2m > [22m[2mbinds typed arrays, validates selection count, submits and resets
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/multi-select.test.tsx[2m > [22m[2mmultiple select[2m > [22m[2mbinds typed arrays, validates selection count, submits and resets
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/multi-select.test.tsx[2m > [22m[2mmultiple select[2m > [22m[2mchecks maximum counts and locks both selection and clearing on disabled fields
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/multi-select.test.tsx[2m > [22m[2mmultiple select[2m > [22m[2mchecks dynamic option element types and recovers without dropping selections
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+ [32m✓[39m tests/canvas-stage-app.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[33m 11113[2mms[22m[39m
+   [32m✓[39m actual compiled-mode App canvas integration [2m(6)[22m
+     [33m[2m✓[22m[39m saves only when the current iframe owns edit focus and leaves its text inputs alone[33m 1626[2mms[22m[39m
+     [33m[2m✓[22m[39m A1 keeps the platform document outside real committed runtime loading gaps and retires it on page lifetime changes[33m 2672[2mms[22m[39m
+     [33m[2m✓[22m[39m A2 measures equal-default height once and preserves current business DOM selection and drafts through presentation changes[33m 1769[2mms[22m[39m
+     [33m[2m✓[22m[39m A3 keeps complete author UI in the unscaled parent outlet and business popups and effects in the child[33m 2686[2mms[22m[39m
+     [33m[2m✓[22m[39m A4 retains one effect owner and fails closed after native retirement without resurrecting old children or overlays[33m 1517[2mms[22m[39m
+     [33m[2m✓[22m[39m A5 isolates the actual stage mode from the legacy ordinary canvas and unchanged CodePage ShadowRoot branch[33m 842[2mms[22m[39m
+ [32m✓[39m tests/keyboard-delete-app.test.tsx [2m([22m[2m11 tests[22m[2m)[22m[33m 10636[2mms[22m[39m
+   [32m✓[39m real App plan/runtime remount and local keyboard focus [2m(11)[22m
+     [33m[2m✓[22m[39m Delete focuses the genuinely new App canvas after runtime mismatch[33m 1032[2mms[22m[39m
+     [33m[2m✓[22m[39m Backspace focuses the genuinely new App canvas after runtime mismatch[33m 896[2mms[22m[39m
+     [33m[2m✓[22m[39m toolbar Undo and Redo retain user focus while restoring the complete deleted definition[33m 1205[2mms[22m[39m
+     [33m[2m✓[22m[39m actual runtime disposal gap cancels stale intent after external-focus[33m 896[2mms[22m[39m
+     [33m[2m✓[22m[39m actual runtime disposal gap cancels stale intent after selection[33m 1038[2mms[22m[39m
+     [33m[2m✓[22m[39m actual runtime disposal gap cancels stale intent after page[33m 1197[2mms[22m[39m
+     [33m[2m✓[22m[39m actual runtime disposal gap cancels stale intent after plan[33m 849[2mms[22m[39m
+     [33m[2m✓[22m[39m actual runtime disposal gap cancels stale intent after mode[33m 1034[2mms[22m[39m
+     [33m[2m✓[22m[39m 390px selected tree inside the real ResponsiveSide Dialog owns Backspace[33m 1036[2mms[22m[39m
+     [33m[2m✓[22m[39m 760px selected tree inside the real ResponsiveSide Dialog owns Backspace[33m 975[2mms[22m[39m
+     [33m[2m✓[22m[39m tree filter native Backspace neither deletes a definition nor steals focus[33m 478[2mms[22m[39m
+ [32m✓[39m tests/log-definition-app-acceptance.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[33m 9459[2mms[22m[39m
+   [32m✓[39m 043 independent real App log to visible definition integration [2m(8)[22m
+     [33m[2m✓[22m[39m creates actual repeated style errors, preserves their runtime identity through preview/edit, then reveals a filtered slot definition[33m 1605[2mms[22m[39m
+     [33m[2m✓[22m[39m closes debug before actual visible tree focus at 390px, without focusing an inert retained row[33m 1305[2mms[22m[39m
+     [33m[2m✓[22m[39m closes debug before actual visible tree focus at 760px, without focusing an inert retained row[33m 1238[2mms[22m[39m
+     [33m[2m✓[22m[39m unmaximizes obstruction by closing the matching dock and expands a collapsed desktop left host before focus[33m 1022[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps an old native completion bound to its retired owner while a new visible-open locator completes its own tree request[33m 1079[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps dirty property and application Schema text across location and returning to their existing owner[33m 1140[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps dirty style binding and page action code drafts through an already-selected definition locator[33m 1693[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps no-node lifecycle records readable without making their message an inferred target[33m 376[2mms[22m[39m
+[90mstderr[2m | tests/boolean-material.test.tsx[2m > [22m[2mboolean materials[2m > [22m[2mdistinguishes required false from mustBeTrue, submits booleans and resets shared model state
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/boolean-material.test.tsx[2m > [22m[2mboolean materials[2m > [22m[2mdistinguishes required false from mustBeTrue, submits booleans and resets shared model state
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/boolean-material.test.tsx[2m > [22m[2mboolean materials[2m > [22m[2mshares native React checkbox bindings and enforces disabled, hidden and submit locks
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/boolean-material.test.tsx[2m > [22m[2mboolean materials[2m > [22m[2mshares native React checkbox bindings and enforces disabled, hidden and submit locks
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/boolean-material.test.tsx[2m > [22m[2mboolean materials[2m > [22m[2mshares native React checkbox bindings and enforces disabled, hidden and submit locks
+[22m[39mThe current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/boolean-material.test.tsx[2m > [22m[2mboolean materials[2m > [22m[2mshares native React checkbox bindings and enforces disabled, hidden and submit locks
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+ [32m✓[39m tests/multi-select.test.tsx [2m([22m[2m12 tests[22m[2m)[22m[33m 10440[2mms[22m[39m
+   [32m✓[39m multiple select [2m(12)[22m
+     [33m[2m✓[22m[39m switches scalar/list values in one undo step and blocks incompatible bound mode changes[33m 4714[2mms[22m[39m
+     [33m[2m✓[22m[39m creates and binds a numeric array field from the data panel[33m 3237[2mms[22m[39m
+     [33m[2m✓[22m[39m retains a dynamic value when a mode change would overwrite it[33m 1792[2mms[22m[39m
+ [32m✓[39m tests/canvas-stage-input.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[33m 9347[2mms[22m[39m
+   [32m✓[39m canvas-stage original native input ownership [2m(8)[22m
+     [33m[2m✓[22m[39m box-selects through the iframe at 75%, adds with Ctrl and cancels with Escape[33m 853[2mms[22m[39m
+     [33m[2m✓[22m[39m drops the first material onto the empty iframe canvas at 75% and restores the hint on undo[33m 419[2mms[22m[39m
+     [33m[2m✓[22m[39m I1 shares the original drag and exact capture owner across documents with visual threshold fresh release and one Undo[33m 2797[2mms[22m[39m
+     [33m[2m✓[22m[39m I2 ignores unrelated pointer loss and synchronously cancels exact pending or active owners on retirement[33m 1665[2mms[22m[39m
+     [33m[2m✓[22m[39m I3 accepts only exact current child or tree command hosts and preserves real native Portal and foreign realms[33m 1149[2mms[22m[39m
+     [33m[2m✓[22m[39m I4 offers the same Escape after popup dismissal and never cascades drag cancellation into selection clear[33m 713[2mms[22m[39m
+     [33m[2m✓[22m[39m I5 binds composition after readiness and replaced host identity without lending old listeners authority[33m 646[2mms[22m[39m
+     [33m[2m✓[22m[39m I6 retains legal remount tickets but rejects parent takeover across real Canvas gaps and preserves new tree commands[33m 1102[2mms[22m[39m
+ [32m✓[39m tests/form-scope.test.tsx [2m([22m[2m9 tests[22m[2m)[22m[33m 9372[2mms[22m[39m
+   [32m✓[39m scoped field binding controls [2m(4)[22m
+     [33m[2m✓[22m[39m marks an outside keyboard drop invalid and keeps the current binding unchanged[33m 2370[2mms[22m[39m
+     [33m[2m✓[22m[39m offers no field picker outside a form, and only compatible owner fields inside[33m 2018[2mms[22m[39m
+     [33m[2m✓[22m[39m creates a field in the owner model without leaving the selected component[33m 2514[2mms[22m[39m
+     [33m[2m✓[22m[39m shows imported outside bindings explicitly and supports clearing them without deleting fields[33m 2430[2mms[22m[39m
+ [32m✓[39m tests/boolean-material.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[33m 9252[2mms[22m[39m
+   [32m✓[39m boolean authoring [2m(4)[22m
+     [33m[2m✓[22m[39m creates a boolean field and mustBeTrue rule through the UI, retains edits and validates in preview[33m 3872[2mms[22m[39m
+     [33m[2m✓[22m[39m inserts an independent 勾选框 with mode isolation and stable local state[33m 2631[2mms[22m[39m
+     [33m[2m✓[22m[39m inserts an independent 开关 with mode isolation and stable local state[33m 2527[2mms[22m[39m
+ [32m✓[39m tests/editor-viewport-drag.test.tsx [2m([22m[2m16 tests[22m[2m)[22m[33m 9258[2mms[22m[39m
+   [32m✓[39m real selected canvas body dragging under non-unit presentation [2m(3)[22m
+     [33m[2m✓[22m[39m retains client pointer coordinates, screen-sized toolbar and fresh release targets at 50[33m 3274[2mms[22m[39m
+     [33m[2m✓[22m[39m retains client pointer coordinates, screen-sized toolbar and fresh release targets at 150[33m 2947[2mms[22m[39m
+     [33m[2m✓[22m[39m retains client pointer coordinates, screen-sized toolbar and fresh release targets at fit[33m 2825[2mms[22m[39m
+ [32m✓[39m tests/local-clipboard-app.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[33m 7673[2mms[22m[39m
+   [32m✓[39m actual App local clipboard continuation and real runtime replacement [2m(7)[22m
+     [33m[2m✓[22m[39m C/V/V/Z continues on distinct new exact canvases through real no-Canvas disposal gaps[33m 1792[2mms[22m[39m
+     [33m[2m✓[22m[39m earliest observer mounts the own candidate before operation counter/core return without premature Canvas reveal[33m 1167[2mms[22m[39m
+     [33m[2m✓[22m[39m real disposal gap foreign-focus permanently refuses old paste focus despite successful core mutation[33m 845[2mms[22m[39m
+     [33m[2m✓[22m[39m real disposal gap clipboard-aba permanently refuses old paste focus despite successful core mutation[33m 781[2mms[22m[39m
+     [33m[2m✓[22m[39m real disposal gap undo permanently refuses old paste focus despite successful core mutation[33m 874[2mms[22m[39m
+     [33m[2m✓[22m[39m 390px actual Sidebar selected tree/host C/V/V/Z stays modal and preserves its filter[33m 1136[2mms[22m[39m
+     [33m[2m✓[22m[39m 760px actual Sidebar selected tree/host C/V/V/Z stays modal and preserves its filter[33m 1077[2mms[22m[39m
+ [32m✓[39m tests/escape-overlay.test.tsx [2m([22m[2m11 tests[22m[2m)[22m[33m 7689[2mms[22m[39m
+   [32m✓[39m real ResponsiveSide and Tooltip Escape ownership [2m(5)[22m
+     [33m[2m✓[22m[39m 390px:open destination popup,drag cancellation,then Sidebar dismissal need separate Escapes[33m 1667[2mms[22m[39m
+     [33m[2m✓[22m[39m 760px:open destination popup,drag cancellation,then Sidebar dismissal need separate Escapes[33m 1571[2mms[22m[39m
+     [33m[2m✓[22m[39m 390px:Sidebar refusal while dragging passes only cancellation;next Escape dismisses it[33m 1099[2mms[22m[39m
+     [33m[2m✓[22m[39m 760px:Sidebar refusal while dragging passes only cancellation;next Escape dismisses it[33m 1059[2mms[22m[39m
+     [33m[2m✓[22m[39m real focused tree Tip owns the first Escape without bypassing to Sidebar dismissal[33m 842[2mms[22m[39m
+   [32m✓[39m actual Renderer design presentation permits author cancellation without authored close [2m(2)[22m
+     [33m[2m✓[22m[39m ui.drawer does not swallow Canvas drag Escape or run schema close actions[33m 359[2mms[22m[39m
+ [32m✓[39m tests/local-history-domain.test.tsx [2m([22m[2m46 tests[22m[2m)[22m[33m 6211[2mms[22m[39m
+ [32m✓[39m tests/page-entry-reference-paths.test.tsx [2m([22m[2m25 tests[22m[2m)[22m[33m 7165[2mms[22m[39m
+   [32m✓[39m 054 page-entry saved initial paths [2m(25)[22m
+     [33m[2m✓[22m[39m authors the actual purchase lifecycle parameter only in its draft, saves explicitly with one Undo and no execution[33m 304[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps manual invalid/future/blank paths until explicit root choice and preserves special keys and array leaves[33m 559[2mms[22m[39m
+     [33m[2m✓[22m[39m supports raw undefined onEnter with a newly drafted dataRef without confusing full-page source with action JSON[33m 364[2mms[22m[39m
+     [33m[2m✓[22m[39m does not infer raw undefined identity from a supplied empty array and never calls a Save diagnostic during helper refusal[33m 354[2mms[22m[39m
+     [33m[2m✓[22m[39m retained menu and raw parent choice retire after same-value Entry/global publication and fresh genuine parent ACK recovers[33m 456[2mms[22m[39m
+     [33m[2m✓[22m[39m reorder ABA, deletion/index reuse and action replacement cannot redirect an old option or captured parent writer[33m 456[2mms[22m[39m
+     [33m[2m✓[22m[39m source/path changes and observed source ABA retire old choices and recover with the current saved initial[33m 481[2mms[22m[39m
+     [33m[2m✓[22m[39m observed page roundtrip never revives old choice or parent writer and fresh edit recovers[33m 326[2mms[22m[39m
+     [33m[2m✓[22m[39m observed document roundtrip never revives old choice or parent writer and fresh edit recovers[33m 314[2mms[22m[39m
+     [33m[2m✓[22m[39m checks the actual live pending drag before a parent render and never revives its observed old choice[33m 317[2mms[22m[39m
+     [33m[2m✓[22m[39m checks the actual live active drag before a parent render and never revives its observed old choice[33m 322[2mms[22m[39m
+     [33m[2m✓[22m[39m withheld caller ACK remains blocked after helper self-render, same-value Entry/reset/rebase/global publications and StrictEffects[33m 445[2mms[22m[39m
+[90mstderr[2m | tests/text-input.test.tsx[2m > [22m[2munified text input[2m > [22m[2mpreserves multiline values across mode changes and shares validation, submission and reset
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/text-input.test.tsx[2m > [22m[2munified text input[2m > [22m[2mpreserves multiline values across mode changes and shares validation, submission and reset
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+ [32m✓[39m tests/editor-navigation.test.tsx [2m([22m[2m23 tests[22m[2m)[22m[33m 5738[2mms[22m[39m
+   [32m✓[39m editor navigation separates selection from reveal [2m(14)[22m
+     [33m[2m✓[22m[39m reveals the selected canvas node in the tree, clearing a query and opening ancestors without scrolling the canvas[33m 305[2mms[22m[39m
+     [33m[2m✓[22m[39m clears hover and ignores new reveal requests in preview without discarding unbound control state[33m 320[2mms[22m[39m
+   [32m✓[39m registered panel activation through navigation [2m(1)[22m
+     [33m[2m✓[22m[39m lazily activates panels and retains invalid code and data drafts through explicit tree location[33m 3065[2mms[22m[39m
+ [32m✓[39m tests/editor-page-entry.test.tsx [2m([22m[2m41 tests[22m[2m)[22m[33m 6486[2mms[22m[39m
+   [32m✓[39m page-entry authoring isolation and permissions [2m(6)[22m
+     [33m[2m✓[22m[39m exposes a page-safe panel on an empty unselected page and saves whole-chain reorder/remove[33m 725[2mms[22m[39m
+     [33m[2m✓[22m[39m uses page-only expression hints, retains invalid source and leaves document unchanged[33m 508[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps unsaved lifecycle drafts separate across pages and component events[33m 1025[2mms[22m[39m
+     [33m[2m✓[22m[39m requires explicit confirmation after unrelated same-page edits and supports discard[33m 458[2mms[22m[39m
+     [33m[2m✓[22m[39m blocks authoring and saving an existing dirty draft after switching to preview permission[33m 373[2mms[22m[39m
+     [33m[2m✓[22m[39m authors typed page bindings and compatible action result states through the shared chain UI[33m 549[2mms[22m[39m
+   [32m✓[39m page-entry execution boundaries [2m(4)[22m
+     [33m[2m✓[22m[39m saves edit-side configuration without transport calls, then runs it through the actual App preview and reset[33m 2642[2mms[22m[39m
+ [32m✓[39m tests/table-columns-editor.test.tsx [2m([22m[2m45 tests[22m[2m)[22m[33m 5748[2mms[22m[39m
+   [32m✓[39m columns editor preserves accepted JSON and explicit optional absence [2m(8)[22m
+     [33m[2m✓[22m[39m optional tri-state controls distinguish explicit false/left from unset and delete only edited keys[33m 366[2mms[22m[39m
+     [33m[2m✓[22m[39m new rows suggest a collision-free key,omit optional fields and never reuse a removed session id[33m 327[2mms[22m[39m
+ [32m✓[39m tests/text-input.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 5687[2mms[22m[39m
+   [32m✓[39m unified text input [2m(4)[22m
+     [33m[2m✓[22m[39m authors both modes in one palette entry and retains text and row configuration through undo[33m 5573[2mms[22m[39m
+ [32m✓[39m tests/tree-keyboard-ui.test.tsx [2m([22m[2m62 tests[22m[2m)[22m[33m 5657[2mms[22m[39m
+ [32m✓[39m tests/log-definition-lifetime.test.tsx [2m([22m[2m36 tests[22m[2m)[22m[33m 5665[2mms[22m[39m
+ [32m✓[39m tests/tree-keyboard-lifetime.test.tsx [2m([22m[2m41 tests[22m[2m)[22m[33m 5137[2mms[22m[39m
+ [32m✓[39m tests/purchase-management.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 5422[2mms[22m[39m
+   [32m✓[39m purchase business composition [2m(4)[22m
+     [33m[2m✓[22m[39m uses the new starter only without saved projects, restores legacy v1 unchanged and makes no design requests[33m 1383[2mms[22m[39m
+     [33m[2m✓[22m[39m searches, pages and sorts at the service, creates/edits once, and isolates new sessions and array row identities[33m 1728[2mms[22m[39m
+     [33m[2m✓[22m[39m validates quantity/money/approval and whole-form limits while retaining failed inputs[33m 1362[2mms[22m[39m
+     [33m[2m✓[22m[39m blocks repeated busy submissions and retries only query after a committed save with failed refresh[33m 947[2mms[22m[39m
+ [32m✓[39m tests/data-definition-authoring.test.tsx [2m([22m[2m32 tests[22m[2m | [22m[33m2 skipped[39m[2m)[22m[33m 4819[2mms[22m[39m
+   [32m✓[39m 053 explicit DataPanel definition authoring permission [2m(32)[22m
+     [33m[2m✓[22m[39m explicit edit permission saves state/source only on Save, never requests transport and each save is one Undo[33m 317[2mms[22m[39m
+     [33m[2m✓[22m[39m denies retained state create/delete/edit/new/manage/discard and rebase when permission is revoked[33m 316[2mms[22m[39m
+     [33m[2m✓[22m[39m denies retained source create/delete/edit/new/manage/discard and rebase when permission is revoked[33m 362[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps omitted state/source authoring compatible and accepts fresh StrictMode controls[33m 333[2mms[22m[39m
+ [32m✓[39m tests/temporal-controls.test.tsx [2m([22m[2m31 tests[22m[2m)[22m[33m 5504[2mms[22m[39m
+   [32m✓[39m custom temporal popover interactions [2m(23)[22m
+     [33m[2m✓[22m[39m keeps date range drafts private, cancels partial selection and commits the sorted pair once[33m 321[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps time time drafts private and preserves seconds through cancel and confirmation[33m 462[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps datetime-local time drafts private and preserves seconds through cancel and confirmation[33m 638[2mms[22m[39m
+     [33m[2m✓[22m[39m uses a working portal inside a Drawer and Escape dismisses the temporal panel before the parent[33m 417[2mms[22m[39m
+     [33m[2m✓[22m[39m moves the visible calendar to the Now draft without publishing it until confirmation[33m 402[2mms[22m[39m
+ [32m✓[39m tests/project-storage-acceptance.test.tsx [2m([22m[2m10 tests[22m[2m | [22m[33m1 skipped[39m[2m)[22m[33m 4770[2mms[22m[39m
+   [32m✓[39m independent N5 project persistence acceptance [2m(10)[22m
+     [33m[2m✓[22m[39m remounts a StrictMode App from its restored definition with no stale debounce writer[33m 1879[2mms[22m[39m
+     [33m[2m✓[22m[39m persists only declarative schema after source queries, save mutation, errors, and runtime business states[33m 2829[2mms[22m[39m
+ [32m✓[39m tests/session-fragments-ui.test.tsx [2m([22m[2m15 tests[22m[2m)[22m[33m 4662[2mms[22m[39m
+   [32m✓[39m named session fragments use the actual material panel and BaseUI confirmation [2m(15)[22m
+     [33m[2m✓[22m[39m materials renderer supplies real context, saves two snapshots and alternates cross-page insertion without replacing clipboard[33m 632[2mms[22m[39m
+     [33m[2m✓[22m[39m duplicate and mixed-invalid save keep the draft and prior snapshots with owned error feedback[33m 513[2mms[22m[39m
+     [33m[2m✓[22m[39m draft survives selection, page, mode, panel remount and document roundtrips with per-document isolation[33m 605[2mms[22m[39m
+     [33m[2m✓[22m[39m save observer replacing name with fresh text keeps the newer draft[33m 334[2mms[22m[39m
+     [33m[2m✓[22m[39m actual AlertDialog Cancel is initially focused, cancel preserves collection and confirm never deletes inserted copies[33m 513[2mms[22m[39m
+[90mstderr[2m | tests/react.test.tsx[2m > [22m[2mReact adapter[2m > [22m[2mrenders no repeated instances for an empty array and retains falsy loop items
+[22m[39mThe current testing environment is not configured to support act(...)
+
+[90mstdout[2m | tests/log-focus-hover.test.tsx[2m > [22m[2m044 independent actual App hover after log-owned layout change[2m > [22m[2mpreserves presenting ownership during its registered native opening across passive canvas hover until actual host completion
+[22m[39mpresenting-native-hover-outcome {"selected":"true","hovered":"true","active":"<button type=\"button\" tabindex=\"0\" aria-label=\"选中 文本 failure\" aria-pressed=\"true\" id=\"base-ui-_r_i2_\" data-base-ui-tooltip-trigger=\"\" class=\"ui-button ui-button"}
+
+[90mstderr[2m | tests/action-acceptance.test.tsx[2m > [22m[2mindependent event action acceptance[2m > [22m[2msaves actions drafted on different nodes in either order without colliding identities
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/action-acceptance.test.tsx[2m > [22m[2mindependent event action acceptance[2m > [22m[2mkeeps invalid event drafts across node switches, protects the accepted schema and requires stale draft confirmation
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstdout[2m | tests/log-focus-hover.test.tsx[2m > [22m[2m044 independent actual App hover after log-owned layout change[2m > [22m[2mkeeps exact pending tree focus through a canvas hover notification without a fresh pointer movement or press
+[22m[39mactual-hover-outcome {"source":"canvas","active":"<button type=\"button\" tabindex=\"0\" aria-label=\"选中 文本 failure\" aria-pressed=\"true\" id=\"base-ui-_r_ns_\" data-base-ui-tooltip-trigger=\"\" class=\"ui-button ui-button-default t","selected":"true","hovered":"true","pendingFrames":0}
+
+[90mstdout[2m | tests/log-focus-hover.test.tsx[2m > [22m[2m044 independent actual App hover after log-owned layout change[2m > [22m[2mkeeps exact pending tree focus through a tree hover notification without a fresh pointer movement or press
+[22m[39mactual-hover-outcome {"source":"tree","active":"<button type=\"button\" tabindex=\"0\" aria-label=\"选中 文本 failure\" aria-pressed=\"true\" id=\"base-ui-_r_109_\" data-base-ui-tooltip-trigger=\"\" class=\"ui-button ui-button-default ","selected":"true","hovered":"true","pendingFrames":0}
+
+ [32m✓[39m tests/log-focus-hover.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[33m 3145[2mms[22m[39m
+   [32m✓[39m 044 independent actual App hover after log-owned layout change [2m(6)[22m
+     [33m[2m✓[22m[39m keeps pending target focus when a previously hovered canvas publishes only clearHover after dock close[33m 800[2mms[22m[39m
+     [33m[2m✓[22m[39m preserves presenting ownership during its registered native opening across passive canvas hover until actual host completion[33m 765[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps exact pending tree focus through a canvas hover notification without a fresh pointer movement or press[33m 667[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps exact pending tree focus through a tree hover notification without a fresh pointer movement or press[33m 659[2mms[22m[39m
+ [32m✓[39m tests/react.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[33m 3499[2mms[22m[39m
+   [32m✓[39m React adapter [2m(8)[22m
+     [33m[2m✓[22m[39m adds three rows, sorts, deletes the middle row, validates, submits and resets without reassigning DOM state[33m 599[2mms[22m[39m
+     [33m[2m✓[22m[39m shows accessible validation, conditional fields, server feedback and resets defaults[33m 410[2mms[22m[39m
+     [33m[2m✓[22m[39m passes native change events, updates bindings and submits the first form[33m 350[2mms[22m[39m
+     [33m[2m✓[22m[39m supports React StrictMode page lifecycle, navigation, search and rejecting invalid schema edits[33m 2063[2mms[22m[39m
+ [32m✓[39m tests/action-acceptance.test.tsx [2m([22m[2m18 tests[22m[2m)[22m[33m 3872[2mms[22m[39m
+   [32m✓[39m independent event action acceptance [2m(18)[22m
+     [33m[2m✓[22m[39m runs the published table-to-drawer example through native save, failed external submit and corrected retry[33m 1243[2mms[22m[39m
+     [33m[2m✓[22m[39m saves actions drafted on different nodes in either order without colliding identities[33m 515[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps invalid event drafts across node switches, protects the accepted schema and requires stale draft confirmation[33m 337[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps configured business actions inert in design mode and activates them in preview[33m 1330[2mms[22m[39m
+ [32m✓[39m tests/keyboard-delete-domain.test.tsx [2m([22m[2m36 tests[22m[2m)[22m[33m 3526[2mms[22m[39m
+ [32m✓[39m tests/event-reference-paths.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[33m 3053[2mms[22m[39m
+   [32m✓[39m node-event saved initial path ownership and draft integration [2m(8)[22m
+     [33m[2m✓[22m[39m keeps invalid/future manual paths on cancel and preserves explicit root versus unspecified through Save[33m 422[2mms[22m[39m
+     [33m[2m✓[22m[39m reorder ABA and deletion/index reuse permanently retire old call callbacks while fresh exact-call choice works[33m 350[2mms[22m[39m
+     [33m[2m✓[22m[39m same call ID after action type replacement cannot revive the previous parameter owner[33m 544[2mms[22m[39m
+     [33m[2m✓[22m[39m source definition and observed node ABA replace choices and deny old option before any draft write[33m 444[2mms[22m[39m
+     [33m[2m✓[22m[39m actual ActionChain parent ACK keeps fresh controls usable after global publication, same-value entry and pending drag[33m 461[2mms[22m[39m
+ [32m✓[39m tests/workbench-ui.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 3128[2mms[22m[39m
+   [32m✓[39m Base UI workbench [2m(3)[22m
+     [33m[2m✓[22m[39m selects a portaled option with the keyboard and restores focus to its trigger[33m 530[2mms[22m[39m
+     [33m[2m✓[22m[39m preserves React local state when switching design and inspector tabs[33m 1219[2mms[22m[39m
+     [33m[2m✓[22m[39m opens narrow-screen panels, restores focus and retains form input after closing[33m 1377[2mms[22m[39m
+ [32m✓[39m tests/cycle-011-purchase-acceptance.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[33m 3140[2mms[22m[39m
+   [32m✓[39m cycle 011 independent purchase composition acceptance [2m(8)[22m
+     [33m[2m✓[22m[39m renders the frozen legacy Schema in edit mode while the new app fallback remains separate[33m 839[2mms[22m[39m
+     [33m[2m✓[22m[39m ships the procurement starter files and stops publishing the retired boundary example[33m 692[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps generic row DOM and errors with their identity, then isolates cancel/edit/new sessions[33m 928[2mms[22m[39m
+     [33m[2m✓[22m[39m retains a hidden approval draft while omitting it from the actual saved payload below the threshold[33m 503[2mms[22m[39m
+ [32m✓[39m tests/style-panel.test.tsx [2m([22m[2m11 tests[22m[2m)[22m[33m 3365[2mms[22m[39m
+   [32m✓[39m style inspector [2m(11)[22m
+     [33m[2m✓[22m[39m edits component CSS, retains invalid drafts, and synchronizes fixed visual settings[33m 450[2mms[22m[39m
+     [33m[2m✓[22m[39m lazily mounts styles and preserves invalid and binding drafts across inspector tabs[33m 396[2mms[22m[39m
+     [33m[2m✓[22m[39m accepts natural values, keeps invalid input local, restores and supports undo[33m 305[2mms[22m[39m
+     [33m[2m✓[22m[39m clears invalid drafts from collapsed groups, and restores a group in one undo[33m 332[2mms[22m[39m
+     [33m[2m✓[22m[39m only expands binding controls on request and applies expression through the shared editor[33m 329[2mms[22m[39m
+     [33m[2m✓[22m[39m clears all folded drafts and keeps fixed binding input free of JSON quoting[33m 434[2mms[22m[39m
+ [32m✓[39m tests/node-lock-hidden.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[33m 3142[2mms[22m[39m
+   [32m✓[39m author lock and hidden flags [2m(6)[22m
+     [33m[2m✓[22m[39m author-hidden nodes show an edit-mode placeholder and vanish in preview[33m 2001[2mms[22m[39m
+     [33m[2m✓[22m[39m context menu toggles lock and hidden; labels flip with state[33m 1122[2mms[22m[39m
+ [32m✓[39m tests/forest-clipboard-lifetime.test.tsx [2m([22m[2m53 tests[22m[2m)[22m[33m 2882[2mms[22m[39m
+ [32m✓[39m tests/canvas-context-menu.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 3231[2mms[22m[39m
+   [32m✓[39m node context menu [2m(3)[22m
+     [33m[2m✓[22m[39m opens on canvas right click and reorders siblings[33m 1162[2mms[22m[39m
+     [33m[2m✓[22m[39m enables paste-into after copying and pastes into a container[33m 1346[2mms[22m[39m
+     [33m[2m✓[22m[39m deletes from the outline context menu[33m 722[2mms[22m[39m
+ [32m✓[39m tests/editor-viewport-controls.test.tsx [2m([22m[2m11 tests[22m[2m)[22m[33m 3152[2mms[22m[39m
+   [32m✓[39m visible viewport controls use real Base UI selection and accessible width validation [2m(8)[22m
+     [33m[2m✓[22m[39m removes covered controls from interaction under desktop maximized and mobile debug panels, then restores the same controls[33m 1239[2mms[22m[39m
+ [32m✓[39m tests/table-columns-lifetime.test.tsx [2m([22m[2m23 tests[22m[2m)[22m[33m 2901[2mms[22m[39m
+ [32m✓[39m tests/escape-priority.test.tsx [2m([22m[2m17 tests[22m[2m)[22m[33m 2678[2mms[22m[39m
+   [32m✓[39m actual drag destination Escape precedence [2m(7)[22m
+     [33m[2m✓[22m[39m first real option Escape closes only the destination popup;next closed-trigger Escape cancels drag once[33m 455[2mms[22m[39m
+ [32m✓[39m tests/multiselection-ui.test.tsx [2m([22m[2m14 tests[22m[2m)[22m[33m 2858[2mms[22m[39m
+   [32m✓[39m actual tree and canvas multi-selection gestures [2m(14)[22m
+     [33m[2m✓[22m[39m tree ctrlKey click toggles one definition,canonical order and primary;plain click collapses[33m 333[2mms[22m[39m
+     [33m[2m✓[22m[39m explicit bulk delete removes all definitions once and actual toolbar Undo/Redo restores full multi[33m 364[2mms[22m[39m
+ [32m✓[39m tests/data-panel.test.tsx [2m([22m[2m9 tests[22m[2m)[22m[33m 2643[2mms[22m[39m
+   [32m✓[39m data configuration panels [2m(9)[22m
+     [33m[2m✓[22m[39m creates a state with one undoable save and keeps invalid source drafts across tabs[33m 482[2mms[22m[39m
+     [33m[2m✓[22m[39m creates and sends an HTTP request with Params and displays non-2xx response details[33m 539[2mms[22m[39m
+     [33m[2m✓[22m[39m clears completed responses and prevents discarded requests from updating the next draft[33m 352[2mms[22m[39m
+ [32m✓[39m tests/source-transport-drafts.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 2605[2mms[22m[39m
+   [32m✓[39m transport-specific source parameter drafts [2m(4)[22m
+     [33m[2m✓[22m[39m requires an explicit conflict decision if a cached transport contract changes during HMR[33m 639[2mms[22m[39m
+     [33m[2m✓[22m[39m restores raw unfinished expressions/paths and never leaks same-name typed inputs or hidden invalid drafts into a save[33m 631[2mms[22m[39m
+     [33m[2m✓[22m[39m discards all transport caches and rebases the whole draft group on external changes[33m 572[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps the same group across panel/source/page switches and isolates other sources and pages[33m 739[2mms[22m[39m
+ [32m✓[39m tests/clipboard-ui.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[33m 2563[2mms[22m[39m
+   [32m✓[39m component session clipboard actual menu authoring [2m(10)[22m
+     [33m[2m✓[22m[39m actual App copy does not autosave or persist clipboard;new mount starts empty[33m 1011[2mms[22m[39m
+     [33m[2m✓[22m[39m actual App passes preview permission to existing file-menu clipboard actions[33m 731[2mms[22m[39m
+ [32m✓[39m tests/material-category-browsing.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 2083[2mms[22m[39m
+   [32m✓[39m material category browsing through the actual retained palette [2m(3)[22m
+     [33m[2m✓[22m[39m derives ordered visible categories and preserves distinct raw unknown, All-named and whitespace identities without author mutations[33m 1170[2mms[22m[39m
+     [33m[2m✓[22m[39m intersects raw ID search with overflow categories and resets only the category while retaining actual search and FragmentPanel DOM and local feedback[33m 455[2mms[22m[39m
+     [33m[2m✓[22m[39m retains session browsing across panel returns, projects stale values without repair writes and refuses category/reset changes during pending or active drag[33m 457[2mms[22m[39m
+ [32m✓[39m tests/cycle-009-style-panel-acceptance.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[33m 2423[2mms[22m[39m
+   [32m✓[39m cycle 009 independent style inspector acceptance [2m(7)[22m
+     [33m[2m✓[22m[39m accepts natural units and retains invalid drafts and redo across selection changes[33m 480[2mms[22m[39m
+     [33m[2m✓[22m[39m resets a declaration, group and all declarations atomically and clears the matching drafts[33m 539[2mms[22m[39m
+     [33m[2m✓[22m[39m stages bindings explicitly and updates runtime style from state/expression bindings[33m 679[2mms[22m[39m
+ [32m✓[39m tests/runtime-dom.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[33m 2029[2mms[22m[39m
+   [32m✓[39m explicit runtime DOM environment [2m(7)[22m
+     [33m[2m✓[22m[39m routes the business single and multiple selectors without coercing controlled values or clear callbacks[33m 360[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps initial date refs, nested months and blur in the owning document and suppresses late blur[33m 512[2mms[22m[39m
+     [33m[2m✓[22m[39m fails closed on provider-only invalidation without unmounting consumers and rejects an initially unavailable date session[33m 619[2mms[22m[39m
+ [32m✓[39m tests/node-logic-panel.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[33m 2075[2mms[22m[39m
+   [32m✓[39m node logic inspector [2m(5)[22m
+     [33m[2m✓[22m[39m preserves both drafts and history when removing a consumed loop is rejected[33m 327[2mms[22m[39m
+     [33m[2m✓[22m[39m lazily mounts an unset editor and commits a combined loop+condition in one undo[33m 452[2mms[22m[39m
+     [33m[2m✓[22m[39m preserves incomplete drafts across tabs and selections and requires rebase after undo[33m 507[2mms[22m[39m
+     [33m[2m✓[22m[39m resets only its section, preserves the other incomplete draft and clears folded drafts on reset-all[33m 414[2mms[22m[39m
+     [33m[2m✓[22m[39m retains invalid inputs and redo, requires deliberate key setup and updates hints after undo[33m 366[2mms[22m[39m
+ [32m✓[39m tests/action-authoring.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[33m 1937[2mms[22m[39m
+   [32m✓[39m action authoring drafts [2m(7)[22m
+     [33m[2m✓[22m[39m groups application methods and shows the selected method description[33m 314[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps unsaved event actions editable when their application method is deleted[33m 493[2mms[22m[39m
+     [33m[2m✓[22m[39m offers application pages as navigation targets for page-event actions[33m 360[2mms[22m[39m
+ [32m✓[39m tests/server-records-acceptance.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[33m 1999[2mms[22m[39m
+   [32m✓[39m independent N4 server records acceptance [2m(7)[22m
+     [33m[2m✓[22m[39m normalizes the last filtered page after save and refreshes exactly once[33m 370[2mms[22m[39m
+     [33m[2m✓[22m[39m sorts the whole service dataset through asc, desc, and clear and resets page[33m 451[2mms[22m[39m
+     [33m[2m✓[22m[39m cancels an unsaved edit and resets values and errors when a different row opens[33m 489[2mms[22m[39m
+     [33m[2m✓[22m[39m locks committed fields after refresh failure and unlocks only a new editing session[33m 438[2mms[22m[39m
+ [32m✓[39m tests/clipboard-handlers.test.tsx [2m([22m[2m27 tests[22m[2m)[22m[33m 1667[2mms[22m[39m
+ [32m✓[39m tests/local-clipboard-domain.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[33m 1631[2mms[22m[39m
+   [32m✓[39m focused author clipboard uses the real static forest command [2m(4)[22m
+     [33m[2m✓[22m[39m ancestor and descendant copy produces one root, then filtered tree host supports V/V/Z without reveal or scroll[33m 425[2mms[22m[39m
+ [32m✓[39m tests/editor-page-management-handlers.test.tsx [2m([22m[2m12 tests[22m[2m)[22m[33m 1933[2mms[22m[39m
+   [32m✓[39m retained page management callbacks [2m(12)[22m
+     [33m[2m✓[22m[39m blocks the retained actual App quick-switch callback while pointer drag is pending[33m 572[2mms[22m[39m
+ [32m✓[39m tests/keyboard-selectall-nudge.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[33m 2082[2mms[22m[39m
+   [32m✓[39m Ctrl/Cmd+D component duplication [2m(4)[22m
+     [33m[2m✓[22m[39m duplicates multiple tree nodes, moves focus to the selected copy and leaves the clipboard alone[33m 310[2mms[22m[39m
+     [33m[2m✓[22m[39m does not duplicate during an active canvas resize, and resumes after cancellation[33m 391[2mms[22m[39m
+     [33m[2m✓[22m[39m yields to search, other controls, IME, pointer drag, preview and unselected rows[33m 352[2mms[22m[39m
+[90mstderr[2m | tests/extended-components.test.tsx[2m > [22m[2mgeneric detail interaction[2m > [22m[2muses the form store for nested payloads, validation, limits and reset
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/extended-components.test.tsx[2m > [22m[2mgeneric detail interaction[2m > [22m[2muses the form store for nested payloads, validation, limits and reset
+[22m[39mThe current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/extended-components.test.tsx[2m > [22m[2mgeneric detail interaction[2m > [22m[2muses the form store for nested payloads, validation, limits and reset
+[22m[39mThe current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/extended-components.test.tsx[2m > [22m[2mgeneric detail interaction[2m > [22m[2muses the form store for nested payloads, validation, limits and reset
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/extended-components.test.tsx[2m > [22m[2mgeneric detail interaction[2m > [22m[2muses the form store for nested payloads, validation, limits and reset
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/extended-components.test.tsx[2m > [22m[2mgeneric detail interaction[2m > [22m[2muses the form store for nested payloads, validation, limits and reset
+[22m[39mThe current testing environment is not configured to support act(...)
+
+[90mstderr[2m | tests/extended-components.test.tsx[2m > [22m[2mgeneric detail interaction[2m > [22m[2muses the form store for nested payloads, validation, limits and reset
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+ [32m✓[39m tests/escape-canvas.test.tsx [2m([22m[2m15 tests[22m[2m)[22m[33m 1622[2mms[22m[39m
+ [32m✓[39m tests/extended-components.test.tsx [2m([22m[2m49 tests[22m[2m)[22m[33m 1757[2mms[22m[39m
+   [32m✓[39m rich text material [2m(2)[22m
+     [33m[2m✓[22m[39m renders initial HTML and accepts external value changes without publishing edits[33m 346[2mms[22m[39m
+ [32m✓[39m tests/server-records.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[33m 1612[2mms[22m[39m
+   [32m✓[39m server list composition [2m(6)[22m
+     [33m[2m✓[22m[39m keeps a committed save separate from failed refresh and retries only the query[33m 520[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps failed save input editable and performs refresh only after a successful retry[33m 364[2mms[22m[39m
+     [33m[2m✓[22m[39m issues one request per size change and resets search/sort to the first server page[33m 526[2mms[22m[39m
+ [32m✓[39m tests/data-editor-acceptance.test.tsx [2m([22m[2m19 tests[22m[2m)[22m[33m 1825[2mms[22m[39m
+   [32m✓[39m independent data editor acceptance [2m(19)[22m
+     [33m[2m✓[22m[39m isolates invalid source drafts by page and source, preserves them across tabs and requires stale confirmation[33m 663[2mms[22m[39m
+     [33m[2m✓[22m[39m switches transport and creates another source without retaining old or previous-source parameters[33m 494[2mms[22m[39m
+ [32m✓[39m tests/drag-layer.test.tsx [2m([22m[2m22 tests[22m[2m)[22m[33m 1290[2mms[22m[39m
+ [32m✓[39m tests/material-id-search.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 1350[2mms[22m[39m
+   [32m✓[39m material identifier search through the actual palette [2m(3)[22m
+     [33m[2m✓[22m[39m discovers technical IDs while preserving Chinese discovery, legacy exclusions and original empty-query order[33m 648[2mms[22m[39m
+     [33m[2m✓[22m[39m retains verbatim session search and independent fragment name/library across real panel returns[33m 332[2mms[22m[39m
+     [33m[2m✓[22m[39m inserts the actual filtered DragHandle material through keyboard placement and undoes once without clearing drafts[33m 364[2mms[22m[39m
+ [32m✓[39m tests/reference-paths-acceptance.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[33m 1482[2mms[22m[39m
+ [32m✓[39m tests/setters.test.tsx [2m([22m[2m12 tests[22m[2m)[22m[33m 1388[2mms[22m[39m
+ [32m✓[39m tests/node-name-ui.test.tsx [2m([22m[2m22 tests[22m[2m)[22m[33m 998[2mms[22m[39m
+ [32m✓[39m tests/expression-context-acceptance.test.tsx [2m([22m[2m15 tests[22m[2m)[22m[33m 1187[2mms[22m[39m
+ [32m✓[39m tests/cycle-013-logic-integration-acceptance.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 1191[2mms[22m[39m
+   [32m✓[39m cycle 013 independent inspector/runtime logic integration [2m(3)[22m
+     [33m[2m✓[22m[39m publishes new local aliases and condition together, renders placeholders and undoes the same declaration[33m 618[2mms[22m[39m
+ [32m✓[39m tests/editor-page-entry-handlers.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 1196[2mms[22m[39m
+   [32m✓[39m retained page-entry save callbacks [2m(4)[22m
+     [33m[2m✓[22m[39m cannot publish through a callback captured while edit permission was allowed[33m 334[2mms[22m[39m
+ [32m✓[39m tests/saved-event-overview.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 1071[2mms[22m[39m
+   [32m✓[39m saved component event overview independent integration [2m(4)[22m
+     [33m[2m✓[22m[39m excludes unapplied additions/deletions, retains event drafts, and derives count after one save and Undo/Redo[33m 606[2mms[22m[39m
+ [32m✓[39m tests/page-code-panel.test.tsx [2m([22m[2m19 tests[22m[2m)[22m[33m 929[2mms[22m[39m
+ [32m✓[39m tests/reference-path-reopen.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[33m 1019[2mms[22m[39m
+   [32m✓[39m current reference-path opening after retired permission [2m(5)[22m
+     [33m[2m✓[22m[39m actual owning same-value writes, reset and rebase reject old callbacks before parent commit while fresh controls recover[33m 320[2mms[22m[39m
+ [32m✓[39m tests/multiselection-draft-retention.test.tsx [2m([22m[2m11 tests[22m[2m)[22m[33m 1140[2mms[22m[39m
+   [32m✓[39m child save refusal retains unapplied drafts [2m(9)[22m
+     [33m[2m✓[22m[39m page source conflict keeps the original diagnostic and unapplied dirty draft[33m 359[2mms[22m[39m
+ [32m✓[39m tests/rich-text-material.test.tsx [2m([22m[2m11 tests[22m[2m)[22m[33m 868[2mms[22m[39m
+   [32m✓[39m Plate rich text material [2m(11)[22m
+     [33m[2m✓[22m[39m renders the Plate editor with formatting tools and keeps the HTML field value[33m 320[2mms[22m[39m
+ [32m✓[39m tests/node-name-lifetime.test.tsx [2m([22m[2m24 tests[22m[2m)[22m[33m 642[2mms[22m[39m
+ [32m✓[39m tests/forest-clipboard-ui.test.tsx [2m([22m[2m9 tests[22m[2m)[22m[33m 740[2mms[22m[39m
+ [32m✓[39m tests/multiselection-handlers.test.tsx [2m([22m[2m16 tests[22m[2m)[22m[33m 831[2mms[22m[39m
+ [32m✓[39m tests/overlay-popup.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[33m 630[2mms[22m[39m
+   [32m✓[39m popups within modal surfaces [2m(2)[22m
+     [33m[2m✓[22m[39m selects a business value through a body portal inside a controlled Drawer, returns focus, and closes popup before Drawer[33m 338[2mms[22m[39m
+ [32m✓[39m tests/data-source-inspection.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[33m 562[2mms[22m[39m
+ [32m✓[39m tests/runtime-route-drawer.test.tsx [2m([22m[2m1 test[22m[2m)[22m[33m 655[2mms[22m[39m
+   [32m✓[39m application runtime route regression [2m(1)[22m
+     [33m[2m✓[22m[39m executes onEnter queries and opens the purchase drawer from the New button[33m 654[2mms[22m[39m
+ [32m✓[39m tests/action-branch-editor.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 562[2mms[22m[39m
+   [32m✓[39m control.branch editor authoring [2m(4)[22m
+     [33m[2m✓[22m[39m adds a child to the else lane and saves it into the tree[33m 325[2mms[22m[39m
+ [32m✓[39m tests/method-worker.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 449[2mms[22m[39m
+ [32m✓[39m tests/editor-viewport-toolbar.test.tsx [2m([22m[2m13 tests[22m[2m)[22m[33m 447[2mms[22m[39m
+ [32m✓[39m tests/data-source-react.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[33m 401[2mms[22m[39m
+ [32m✓[39m tests/cycle-008-style-acceptance.test.tsx [2m([22m[2m27 tests[22m[2m)[22m[33m 750[2mms[22m[39m
+ [32m✓[39m tests/cycle-007-setters-acceptance.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 473[2mms[22m[39m
+ [32m✓[39m tests/canvas-document-host.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[33m 441[2mms[22m[39m
+ [32m✓[39m tests/cycle-007-setters-linked-acceptance.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 423[2mms[22m[39m
+ [32m✓[39m tests/editor-page-leave.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[33m 418[2mms[22m[39m
+   [32m✓[39m page-leave panel authoring [2m(1)[22m
+     [33m[2m✓[22m[39m saves leave actions through the dedicated 页面离开时 chain[33m 361[2mms[22m[39m
+ [32m✓[39m tests/node-logic-lifetime.test.tsx [2m([22m[2m1 test[22m[2m)[22m[33m 310[2mms[22m[39m
+   [33m[2m✓[22m[39m silently rejects retained value handlers after mode/target changes and unmount, including switching back[33m 307[2mms[22m[39m
+ [32m✓[39m tests/bulk-duplicate-ui.test.tsx [2m([22m[2m17 tests[22m[2m)[22m[33m 385[2mms[22m[39m
+ [32m✓[39m tests/editor-viewport.test.tsx [2m([22m[2m26 tests[22m[2m)[22m[33m 375[2mms[22m[39m
+ [32m✓[39m tests/mobile-preview-dialog.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 327[2mms[22m[39m
+ [32m✓[39m tests/canvas-resize.test.tsx [2m([22m[2m20 tests[22m[2m)[22m[33m 386[2mms[22m[39m
+ [32m✓[39m tests/canvas-stage-geometry.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 259[2mms[22m[39m
+ [32m✓[39m tests/escape-standalone.test.tsx [2m([22m[2m11 tests[22m[2m)[22m[33m 304[2mms[22m[39m
+ [32m✓[39m tests/code-editor.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[32m 241[2mms[22m[39m
+ [32m✓[39m tests/clipboard-tabs-context.test.tsx [2m([22m[2m37 tests[22m[2m)[22m[33m 305[2mms[22m[39m
+ [32m✓[39m tests/cycle-009-pending-mode-acceptance.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[32m 281[2mms[22m[39m
+ [32m✓[39m tests/purchase-transports.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 209[2mms[22m[39m
+ [32m✓[39m tests/canvas-parent-selection.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[32m 227[2mms[22m[39m
+ [32m✓[39m tests/forest-clipboard-document.test.ts [2m([22m[2m43 tests[22m[2m)[22m[32m 192[2mms[22m[39m
+ [32m✓[39m tests/styles.test.tsx [2m([22m[2m41 tests[22m[2m)[22m[32m 280[2mms[22m[39m
+ [32m✓[39m tests/page-css.test.tsx [2m([22m[2m18 tests[22m[2m)[22m[32m 246[2mms[22m[39m
+ [32m✓[39m tests/application-navigation.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[32m 232[2mms[22m[39m
+ [32m✓[39m tests/extension-cli.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 224[2mms[22m[39m
+ [32m✓[39m tests/login-page.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[32m 195[2mms[22m[39m
+ [32m✓[39m tests/bulk-duplicate-tabs-runtime.test.tsx [2m([22m[2m31 tests[22m[2m)[22m[32m 232[2mms[22m[39m
+ [32m✓[39m tests/local-clipboard-lifetime.test.tsx [2m([22m[2m18 tests[22m[2m)[22m[32m 223[2mms[22m[39m
+ [32m✓[39m tests/session-fragments-document.test.ts [2m([22m[2m71 tests[22m[2m)[22m[32m 219[2mms[22m[39m
+ [32m✓[39m tests/application-runtime-host.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[32m 210[2mms[22m[39m
+ [32m✓[39m tests/table-columns-registry.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[32m 189[2mms[22m[39m
+ [32m✓[39m tests/draft-conflict-dialog.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[32m 190[2mms[22m[39m
+ [32m✓[39m tests/material-defaults.test.tsx [2m([22m[2m26 tests[22m[2m)[22m[32m 225[2mms[22m[39m
+ [32m✓[39m tests/page-code.test.tsx [2m([22m[2m28 tests[22m[2m)[22m[32m 175[2mms[22m[39m
+ [32m✓[39m tests/editor-page-management.test.ts [2m([22m[2m46 tests[22m[2m)[22m[32m 151[2mms[22m[39m
+ [32m✓[39m tests/editor-clipboard.test.ts [2m([22m[2m39 tests[22m[2m)[22m[32m 146[2mms[22m[39m
+ [32m✓[39m tests/application-directory.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 161[2mms[22m[39m
+ [32m✓[39m tests/http-transport.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 92[2mms[22m[39m
+ [32m✓[39m tests/records-transports.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 108[2mms[22m[39m
+ [32m✓[39m tests/draft-conflict.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 93[2mms[22m[39m
+ [32m✓[39m tests/mobile-preview.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[32m 101[2mms[22m[39m
+ [32m✓[39m tests/project-storage.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 103[2mms[22m[39m
+ [32m✓[39m tests/data-source-acceptance.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 81[2mms[22m[39m
+ [32m✓[39m tests/editor-bulk-duplicate.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 89[2mms[22m[39m
+ [32m✓[39m tests/directory-remote.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 89[2mms[22m[39m
+ [32m✓[39m tests/debug-history-panel.test.tsx [2m([22m[2m1 test[22m[2m)[22m[32m 99[2mms[22m[39m
+ [32m✓[39m tests/logout-button.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[32m 83[2mms[22m[39m
+ [32m✓[39m tests/local-clipboard-navigation.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 79[2mms[22m[39m
+ [32m✓[39m tests/editor-history.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 70[2mms[22m[39m
+ [32m✓[39m tests/published-runtime-host.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[32m 96[2mms[22m[39m
+ [32m✓[39m tests/editor.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 72[2mms[22m[39m
+ [32m✓[39m tests/editor-multiselection.test.ts [2m([22m[2m31 tests[22m[2m)[22m[32m 73[2mms[22m[39m
+ [32m✓[39m tests/shared-data-sources.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[32m 64[2mms[22m[39m
+ [32m✓[39m tests/structure.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 87[2mms[22m[39m
+ [32m✓[39m tests/form-editor.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 71[2mms[22m[39m
+ [32m✓[39m tests/node-name-document.test.ts [2m([22m[2m26 tests[22m[2m)[22m[32m 61[2mms[22m[39m
+ [32m✓[39m tests/node-name-schema.test.ts [2m([22m[2m38 tests[22m[2m)[22m[32m 39[2mms[22m[39m
+ [32m✓[39m tests/editor-reorder.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 70[2mms[22m[39m
+ [32m✓[39m tests/field-array.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 47[2mms[22m[39m
+ [32m✓[39m tests/node-path.test.tsx [2m([22m[2m1 test[22m[2m)[22m[32m 55[2mms[22m[39m
+ [32m✓[39m tests/application-methods.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 47[2mms[22m[39m
+ [32m✓[39m tests/local-history-navigation.test.tsx [2m([22m[2m17 tests[22m[2m)[22m[32m 47[2mms[22m[39m
+ [32m✓[39m tests/drop.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 39[2mms[22m[39m
+ [32m✓[39m tests/form.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 46[2mms[22m[39m
+ [32m✓[39m tests/runtime-css-partition.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 38[2mms[22m[39m
+ [32m✓[39m tests/hit-test.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 41[2mms[22m[39m
+ [32m✓[39m tests/node-logic.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 45[2mms[22m[39m
+ [32m✓[39m tests/bootstrap.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 57[2mms[22m[39m
+ [32m✓[39m tests/clipboard-storage.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 38[2mms[22m[39m
+ [32m✓[39m tests/auth-client.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 40[2mms[22m[39m
+ [32m✓[39m tests/refresh-document.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 33[2mms[22m[39m
+ [32m✓[39m tests/api-client.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 22[2mms[22m[39m
+ [32m✓[39m tests/extension-contract.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 41[2mms[22m[39m
+ [32m✓[39m tests/editor-material-fragment.test.ts [2m([22m[2m42 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+ [32m✓[39m tests/node-logic-render.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[32m 37[2mms[22m[39m
+ [32m✓[39m tests/extension-policy.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m tests/geometry.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+ [32m✓[39m tests/multiselection-storage.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 32[2mms[22m[39m
+ [32m✓[39m tests/schema.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m tests/data-source-runtime.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m tests/action-commands.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+ [32m✓[39m tests/runtime.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m tests/data-editor.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m tests/state-assignment-repair.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m tests/log-navigation-owned.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m tests/control-branch.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m tests/extension-collect.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m tests/directory-migration.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m tests/data-source-repair.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m tests/router.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m tests/data-source-schema.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m tests/extension-loader.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m tests/publish-workflow.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m tests/layout-click.test.tsx [2m([22m[2m1 test[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m tests/reference-paths-model.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m tests/editor-router.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m tests/tree-keyboard-model.test.ts [2m([22m[2m27 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m tests/regression/p1-browser-fetch.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m tests/app-identity.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m tests/onclick-audit.test.tsx [2m([22m[2m1 test[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m tests/runtime-router.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m189 passed[39m[22m[90m (189)[39m
+[2m      Tests [22m [1m[32m2573 passed[39m[22m[2m | [22m[33m3 skipped[39m[90m (2576)[39m
+[2m   Start at [22m 00:44:53
+[2m   Duration [22m 140.50s[2m (tests 94%, import 5%)[22m
+

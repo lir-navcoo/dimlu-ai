@@ -48,7 +48,21 @@ public class GlobalExceptionHandler {
         if (data instanceof List<?> issues) {
             data = Map.of("issues", issues);
         }
-        return ResponseEntity.status(ex.httpStatus())
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(ex.httpStatus());
+        // E38/P4-SPEC-ORCHESTRATION §7.2：429 必带 Retry-After（秒，到 resetAt 窗口边界）。
+        // data.resetAt 由限流抛出点（flow-manual/flow-webhook）随信封携带；C7 key 态 429
+        // 由 ApiKeyOpenApiGate 直接写出（同语义），此处覆盖异常路径。
+        if (ex.error() == ErrorCode.RATE_LIMITED && data instanceof Map<?, ?> rateData
+                && rateData.get("resetAt") != null) {
+            try {
+                java.time.Instant resetAt = java.time.Instant.parse(rateData.get("resetAt").toString());
+                builder.header("Retry-After", String.valueOf(Math.max(1,
+                        java.time.Duration.between(java.time.Instant.now(), resetAt).getSeconds())));
+            } catch (RuntimeException badResetAt) {
+                // resetAt 形状异常时缺头优于错误头（不伪造窗口边界）
+            }
+        }
+        return builder
                 .body(ApiResponse.fail(ex.error(), ex.getMessage(), data));
     }
 

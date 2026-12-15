@@ -3,7 +3,19 @@
 // 约束：内网 9100（compose 网络，Nginx 不暴露）、请求体 ≤2MB（超限 413）、
 //       内部 deadline 2.5s（超限 500 {ok:false,error:"timeout"}）、零 env、零持久化。
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { COMPILER_VERSION, compileDocument, IR_FORMAT, type Diagnostic } from './compile.ts';
+import {
+  COMPILER_VERSION,
+  compileDocument,
+  IR_FORMAT,
+  translateFlows,
+  type Diagnostic,
+  type TranslatedFlow,
+} from './compile.ts';
+
+export type FlowTranslator = (document: unknown) => {
+  diagnostics: Diagnostic[];
+  flows: TranslatedFlow[];
+};
 
 /** 请求体上限：2MB（P3-SPEC §5.2，P1 §0.3 草稿 <1MB 的 2 倍余量；超限显式失败不截断）。 */
 export const MAX_BODY_BYTES = 2 * 1024 * 1024;
@@ -13,11 +25,14 @@ export const DEADLINE_MS = 2500;
 export interface CompilerServerOptions {
   /** 编译函数（默认语义权威装配；测试可注入以驱动超时路径）。 */
   compile?: (document: unknown) => Diagnostic[];
+  /** 流程翻译函数（默认 translateFlows；测试可注入）。 */
+  translateFlows?: FlowTranslator;
   /** 内部 deadline 毫秒数（测试可注入）。 */
   deadlineMs?: number;
 }
 
 const INTERNAL_COMPILE_PATH = '/internal/compile';
+const INTERNAL_FLOW_TRANSLATE_PATH = '/internal/flows/translate';
 const HEALTH_PATH = '/internal/compile/health';
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
@@ -65,7 +80,7 @@ function readBody(req: IncomingMessage): Promise<Buffer | null> {
 async function handle(
   req: IncomingMessage,
   res: ServerResponse,
-  options: Required<Pick<CompilerServerOptions, 'deadlineMs' | 'compile'>>,
+  options: Required<Pick<CompilerServerOptions, 'deadlineMs' | 'compile' | 'translateFlows'>>,
 ): Promise<void> {
   const { method } = req;
   const url = (req.url ?? '').split('?')[0];
@@ -81,7 +96,7 @@ async function handle(
     return;
   }
 
-  if (url === INTERNAL_COMPILE_PATH) {
+  if (url === INTERNAL_COMPILE_PATH || url === INTERNAL_FLOW_TRANSLATE_PATH) {
     if (method !== 'POST') {
       res.setHeader('Allow', 'POST');
       sendJson(res, 405, errorPayload('method_not_allowed'));
@@ -114,9 +129,25 @@ async function handle(
       sendJson(res, 400, errorPayload('bad_request'));
       return;
     }
-    let diagnostics: Diagnostic[];
     const startedAt = performance.now();
+    let diagnostics: Diagnostic[];
     try {
+      if (url === INTERNAL_FLOW_TRANSLATE_PATH) {
+        // C3 流程翻译端点（P4-SPEC-ORCHESTRATION §5.2/§6.2）：校验 + 确定性翻译 + bpmnHash。
+        // ok == diagnostics 为空；diagnostics 非空时不产出翻译（冻结链语义：校验不过不发布）。
+        const result = options.translateFlows(document);
+        if (performance.now() - startedAt > options.deadlineMs) {
+          sendJson(res, 500, errorPayload('timeout'));
+          return;
+        }
+        sendJson(res, 200, {
+          ok: result.diagnostics.length === 0,
+          compilerVersion: COMPILER_VERSION,
+          diagnostics: result.diagnostics,
+          flows: result.flows,
+        });
+        return;
+      }
       diagnostics = options.compile(document);
     } catch {
       // 内部异常 → 500，不回显堆栈（§5.2；Java 侧映射为 COMPILE_GATE_UNAVAILABLE）。
@@ -130,7 +161,7 @@ async function handle(
       return;
     }
     // 成功响应（§5.2）：ok == (diagnostics 为空)；非空诊断不是 HTTP 错误。
-    // 契约红线：响应不含任何 hash/digest/ir 字段（canonical 仍 Java 唯一实现）。
+    // 契约红线：本响应不含任何 hash/digest/ir 字段（canonical 仍 Java 唯一实现）。
     sendJson(res, 200, {
       ok: diagnostics.length === 0,
       irFormat: IR_FORMAT,
@@ -147,8 +178,9 @@ async function handle(
 export function createCompilerServer(options: CompilerServerOptions = {}): Server {
   const deadlineMs = options.deadlineMs ?? DEADLINE_MS;
   const compile = options.compile ?? compileDocument;
+  const translateFlowsForDocument = options.translateFlows ?? translateFlows;
   return createServer((req, res) => {
-    void handle(req, res, { deadlineMs, compile }).catch(() => {
+    void handle(req, res, { deadlineMs, compile, translateFlows: translateFlowsForDocument }).catch(() => {
       if (!res.headersSent) sendJson(res, 500, errorPayload('internal'));
       else res.destroy();
     });

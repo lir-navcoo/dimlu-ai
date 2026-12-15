@@ -292,3 +292,53 @@ CREATE TABLE IF NOT EXISTS data_connections (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_conn_tenant_id ON data_connections (tenant_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_conn_app_name  ON data_connections (tenant_id, app_id, name) WHERE deleted_at IS NULL;
+
+-- 13) flow_webhooks Webhook 入站凭据表（P4-SPEC-ORCHESTRATION §8.2，Expand 2026-12-15）
+-- 存量库变更登记（§9，沿用手工 DDL + 惯例，无迁移工具）：
+--   备份 → 下列 CREATE TABLE/INDEX（幂等）→ 校验：
+--     既有表行数不变；\dt 多出 flow_webhooks/flow_deployments；新表零行。
+--   回滚（仅本地/测试）：DROP TABLE flow_webhooks;（webhook secret 重建即可，无业务数据损失）
+--   flow_webhooks 纳入 TenantLineConfig.TENANT_TABLES（第一列 tenant_id，E09/E17）；
+--   secret_hash = sha256 hex 单向（C7 凭据先例 ADR-0010）；明文永不落库/入日志（E16/E07）。
+CREATE TABLE IF NOT EXISTS flow_webhooks (
+    id              uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id       uuid        NOT NULL,
+    app_id          uuid        NOT NULL,
+    flow_id         text        NOT NULL,        -- 须存在于 active release 且 trigger.type=webhook
+    name            text        NOT NULL,
+    secret_hash     text        NOT NULL,        -- sha256 hex（C7 凭据先例）
+    enabled         boolean     NOT NULL DEFAULT true,
+    created_by      uuid        NOT NULL,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    updated_at      timestamptz NOT NULL DEFAULT now(),
+    last_rotated_at timestamptz NULL,
+    deleted_at      timestamptz NULL,
+    CONSTRAINT fk_flow_hook_app FOREIGN KEY (tenant_id, app_id) REFERENCES app (tenant_id, id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_flow_hook_id ON flow_webhooks (tenant_id, id);
+CREATE INDEX IF NOT EXISTS idx_flow_hook_scope ON flow_webhooks (tenant_id, app_id, flow_id) WHERE deleted_at IS NULL;
+
+-- 14) flow_deployments 部署台账（P4-SPEC-ORCHESTRATION §5.2，Expand 2026-12-15）
+--   releaseKey→deploymentId 映射（ADR-0002 §9 恢复）；同 release 重激活幂等键 uq_flow_dep。
+--   回滚（仅本地/测试）：DROP TABLE flow_deployments;（台账丢失 → 重激活重建，§10.3）
+CREATE TABLE IF NOT EXISTS flow_deployments (
+    id            uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id     uuid        NOT NULL,
+    app_id        uuid        NOT NULL,
+    release_id    uuid        NOT NULL,           -- 对应 release.id
+    flow_id       text        NOT NULL,
+    deployment_id text        NOT NULL,           -- Flowable deployment id
+    definition_id text        NOT NULL,           -- Flowable process definition id
+    bpmn_hash     text        NOT NULL,           -- 与 bundle 内 bpmnHash 一致
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT fk_flow_dep_app FOREIGN KEY (tenant_id, app_id) REFERENCES app (tenant_id, id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_flow_dep ON flow_deployments (tenant_id, app_id, release_id, flow_id);
+CREATE INDEX IF NOT EXISTS idx_flow_dep_scope ON flow_deployments (tenant_id, app_id, created_at DESC);
+
+-- 15) ACT_* Flowable 引擎表（P4-SPEC-ORCHESTRATION §5/§9，Expand 2026-12-15）
+--   由 Flowable 自动建表（databaseSchemaUpdate="true"，引擎自建自管，约 30 张 ACT_GE_/ACT_RE_/
+--   ACT_RU_/ACT_HI_/ACT_ID_，实现注记登记实际数量）；不进 TenantLineConfig.TENANT_TABLES
+--   （E17 显式偏差登记）：隔离契约 = 全部引擎读写经 FlowRunAccessService 单点强制注入
+--   tenantId（AC-OR-12 P0 评审项）。
+--   回滚：移除 starter 装配 + 引擎表留存（不清不删，回滚不丢历史，§9）。

@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import dev.dimlu.core.common.api.BusinessException;
 import dev.dimlu.core.common.config.SigningKeyRing;
@@ -42,13 +43,24 @@ public class BundleBuilder {
         unsigned.put("diagnosticsDigest", compiled.diagnosticsDigest());
         unsigned.put("diagnostics", readJson(compiled.diagnosticsJson()));
         unsigned.put("capabilities", mapper.createArrayNode());
+        // C3：flowHashes 是内容字段（参与 bundle_key 与签名）；无流程声明时省略（存量逐字节兼容）
+        JsonNode flowHashes = flowHashesNode(compiled.flowHashes());
+        if (flowHashes != null) unsigned.put("flowHashes", flowHashes);
 
         // 签发只用 active kid（§6.4.2）；新 release 不得签发 legacy-v1。
         String kid = keys.activeKid();
         String signature = CanonicalJson.hmacSha256(unsigned, keys.secretFor(kid));
         return new CompiledBundle(1, compiled.irFormat(), document, compiled.schemaHash(),
                 compiled.compilerVersion(), compiled.diagnosticsDigest(),
-                readJson(compiled.diagnosticsJson()), mapper.createArrayNode(), signature, kid);
+                readJson(compiled.diagnosticsJson()), mapper.createArrayNode(), signature, kid,
+                compiled.flowHashes());
+    }
+
+    private JsonNode flowHashesNode(Map<String, String> flowHashes) {
+        if (flowHashes == null || flowHashes.isEmpty()) return null;
+        ObjectNode node = mapper.createObjectNode();
+        flowHashes.forEach(node::put);
+        return node;
     }
 
     /** 把 bundle 序列化为存储/传输用 JSON（含 signature）。 */
@@ -62,6 +74,8 @@ public class BundleBuilder {
         out.put("diagnosticsDigest", bundle.diagnosticsDigest());
         out.put("diagnostics", bundle.diagnostics());
         out.put("capabilities", bundle.capabilities());
+        JsonNode flowHashes = bundle.flowHashesNode();
+        if (flowHashes != null) out.put("flowHashes", flowHashes);
         out.put("signature", bundle.signature());
         out.put("key_id", bundle.keyId());
         try {
@@ -71,12 +85,13 @@ public class BundleBuilder {
         }
     }
 
-    /** bundle_key：八个内容字段的 canonical sha256；signature 与 key_id 均不参与。 */
+    /** bundle_key：内容字段的 canonical sha256；signature 与 key_id 均不参与。
+     *  C3：flowHashes 非空时参与（内容字段）；空时省略——签发与验签共用同一规则。 */
     public String bundleKey(CompiledBundle bundle) {
         return CanonicalJson.sha256(payload(bundle));
     }
 
-    /** 八个内容字段，规范顺序；签发与验签共用同一份，杜绝两套 payload。 */
+    /** 内容字段，规范顺序；签发与验签共用同一份，杜绝两套 payload。 */
     private static Map<String, Object> payload(CompiledBundle bundle) {
         Map<String, Object> unsigned = new java.util.LinkedHashMap<>();
         unsigned.put("bundleVersion", bundle.bundleVersion());
@@ -87,6 +102,8 @@ public class BundleBuilder {
         unsigned.put("diagnosticsDigest", bundle.diagnosticsDigest());
         unsigned.put("diagnostics", bundle.diagnostics());
         unsigned.put("capabilities", bundle.capabilities());
+        JsonNode flowHashes = bundle.flowHashesNode();
+        if (flowHashes != null) unsigned.put("flowHashes", flowHashes);
         return unsigned;
     }
 
@@ -122,6 +139,11 @@ public class BundleBuilder {
     public CompiledBundle fromJson(String json) {
         try {
             JsonNode root = mapper.readTree(json);
+            Map<String, String> flowHashes = new java.util.LinkedHashMap<>();
+            JsonNode hashes = root.path("flowHashes");
+            if (hashes.isObject()) {
+                hashes.fields().forEachRemaining(e -> flowHashes.put(e.getKey(), e.getValue().asText()));
+            }
             return new CompiledBundle(
                     root.path("bundleVersion").asInt(),
                     root.path("irFormat").asText(),
@@ -132,7 +154,8 @@ public class BundleBuilder {
                     root.path("diagnostics"),
                     root.path("capabilities"),
                     root.path("signature").asText(),
-                    normalizeKid(root.path("key_id").asText(null)));
+                    normalizeKid(root.path("key_id").asText(null)),
+                    flowHashes);
         } catch (Exception e) {
             throw new IllegalStateException("parse bundle failed", e);
         }

@@ -1,0 +1,138 @@
+门禁检查  root=D:\Projects\dimlu-ai  files=459
+
+G01 emoji 作为图标                       FAIL  20
+    tests\forest-clipboard-document.test.ts:193  roots[0].extensions = { [NODE_NAME_EXTENSION]: 'frame / last 😀' };
+    tests\node-name-document.test.ts:17  expect(doc.setNodeName('a', 'alpha', ' \r\n采购 😀\t')).toBe(true);
+    tests\node-name-document.test.ts:19  expected.pages[0].children[0].children![0].extensions = { [key]: '采购 😀' };
+    tests\node-name-document.test.ts:103  ? '😀'.repeat(81)
+    tests\node-name-schema.test.ts:21  '😀'.repeat(80),
+    tests\node-name-schema.test.ts:36  '😀'.repeat(81),
+    tests\node-name-schema.test.ts:104  it.each(['\r\n  名称 😀 \t', '\u00a0名称 😀\u3000'])(
+    tests\node-name-schema.test.ts:107  expect(normalizeNodeName(input)).toBe('名称 😀');
+    tests\node-name-schema.test.ts:113  it.each(['a\nb', 'a\u007fb', '😀'.repeat(81)])(
+    tests\node-name-ui.test.tsx:36  edit(' \r\n采购 😀 \t');
+    tests\node-name-ui.test.tsx:40  expect(acceptedName(h.author)).toBe('采购 😀');
+    tests\node-name-ui.test.tsx:41  expect(nameInput().value).toBe('采购 😀');
+    …… 另有 8 处
+G02 硬编码颜色                            FAIL  584
+    src\application-runtime.css:3  字面色值 #f8fafc
+    src\application-runtime.css:4  字面色值 #0f172a
+    src\application-runtime.css:15  字面色值 #e2e8f0
+    src\application-runtime.css:27  字面色值 #cbd5e1
+    src\application-runtime.css:30  字面色值 #0f172a
+    src\application-runtime.css:45  字面色值 #334155
+    src\application-runtime.css:54  字面色值 #64748b
+    src\code\code.css:84  字面色值 #dfe5ee
+    src\code\code.css:98  字面色值 #667085
+    src\code\code.css:102  字面色值 #2563eb
+    src\code\code.css:103  字面色值 #2563eb
+    src\code\code.css:112  字面色值 #edf0f5
+    …… 另有 572 处
+G03 单文件行数                            FAIL  119
+    packages\editor\application-directory.ts:326  326 行 > 300
+    packages\editor\document-models.ts:347  347 行 > 300
+    packages\editor\document-nodes.ts:351  351 行 > 300
+    packages\editor\document.ts:501  501 行 > 300
+    packages\react-runtime\Renderer.tsx:684  684 行 > 300
+    packages\runtime\engine.ts:646  646 行 > 300
+    packages\runtime\expression.ts:366  366 行 > 300
+    packages\runtime\form.ts:619  619 行 > 300
+    packages\schema\schema.ts:434  434 行 > 300
+    packages\schema\style-source.ts:366  366 行 > 300
+    packages\schema\validate-page.ts:728  728 行 > 300
+    src\App.tsx:2001  2001 行 > 300
+    …… 另有 107 处
+G04 分层依赖方向                           PASS
+G05 双主题定义                            FAIL  1
+    src\application-runtime.css:1  定义了 :root 变量但没有暗色主题块（prefers-color-scheme / [data-theme=dark]）
+G06 字号种类（单文件）                        FAIL  3
+    src\editor\page-management.css:1  8 种字号 > 5：['10', '11', '12', '13', '14', '15', '16', '18']
+    src\editor\styles\workbench-navigation.css:1  6 种字号 > 5：['10', '11', '12', '13', '14', '15']
+    src\materials\materials.css:1  6 种字号 > 5：['10', '14', '15', '16', '18', '22']
+G07 圆角越界                             FAIL  72
+    src\application-runtime.css:28  圆角 6px 不在刻度 R4/8/12/16/20/28
+    src\code\CodePanel.tsx:28  圆角 6px 不在刻度 R4/8/12/16/20/28
+    src\editor\canvas-resize.css:24  圆角 2px 不在刻度 R4/8/12/16/20/28
+    src\editor\fragments.css:48  圆角 6px 不在刻度 R4/8/12/16/20/28
+    src\editor\mobile-preview.css:28  圆角 6px 不在刻度 R4/8/12/16/20/28
+    src\editor\mobile-preview.css:40  圆角 3px 不在刻度 R4/8/12/16/20/28
+    src\editor\navigation.css:48  圆角 5px 不在刻度 R4/8/12/16/20/28
+    src\editor\overlay-focus.css:13  圆角 5px 不在刻度 R4/8/12/16/20/28
+    src\editor\page-management.css:38  圆角 10px 不在刻度 R4/8/12/16/20/28
+    src\editor\page-management.css:77  圆角 10px 不在刻度 R4/8/12/16/20/28
+    src\editor\page-management.css:176  圆角 6px 不在刻度 R4/8/12/16/20/28
+    src\editor\page-management.css:235  圆角 6px 不在刻度 R4/8/12/16/20/28
+    …… 另有 60 处
+G08 图标库锁定（RemixIcon）                 FAIL  47
+    src\App.tsx:26  图标包 lucide-react 不在白名单——只允许 remixicon / @remixicon
+    src\ApplicationRuntimeHost.tsx:2  图标包 lucide-react 不在白名单——只允许 remixicon / @remixicon
+    src\BooleanMaterial.tsx:4  图标包 lucide-react 不在白名单——只允许 remixicon / @remixicon
+    src\editor\ActionPanel.tsx:11  图标包 lucide-react 不在白名单——只允许 remixicon / @remixicon
+    src\editor\ApplicationDirectoryHome.tsx:2  图标包 lucide-react 不在白名单——只允许 remixicon / @remixicon
+    src\editor\ApplicationSettingsHome.tsx:10  图标包 lucide-react 不在白名单——只允许 remixicon / @remixicon
+    src\editor\Canvas.tsx:29  图标包 lucide-react 不在白名单——只允许 remixicon / @remixicon
+    src\editor\CanvasBreadcrumb.tsx:2  图标包 lucide-react 不在白名单——只允许 remixicon / @remixicon
+    src\editor\ClipboardMenu.tsx:3  图标包 lucide-react 不在白名单——只允许 remixicon / @remixicon
+    src\editor\ComponentTree.tsx:1  图标包 ../ui/MaterialIcon 不在白名单——只允许 remixicon / @remixicon
+    src\editor\ComponentTree.tsx:19  图标包 lucide-react 不在白名单——只允许 remixicon / @remixicon
+    src\editor\DataPanel.tsx:4  图标包 lucide-react 不在白名单——只允许 remixicon / @remixicon
+    …… 另有 35 处
+G09 浮层未 portal                       FAIL  34
+    packages\editor\project-storage-remote.ts:1  浮层组件未见 portal/Teleport，可能被 overflow 裁剪
+    src\App.tsx:1  浮层组件未见 portal/Teleport，可能被 overflow 裁剪
+    src\editor\ActionPanel.tsx:1  浮层组件未见 portal/Teleport，可能被 overflow 裁剪
+    src\editor\ApplicationDirectoryHome.tsx:1  浮层组件未见 portal/Teleport，可能被 overflow 裁剪
+    src\editor\ApplicationSettingsHome.tsx:1  浮层组件未见 portal/Teleport，可能被 overflow 裁剪
+    src\editor\ComponentTree.tsx:1  浮层组件未见 portal/Teleport，可能被 overflow 裁剪
+    src\editor\DataPanel.tsx:1  浮层组件未见 portal/Teleport，可能被 overflow 裁剪
+    src\editor\DraftConflictDialog.tsx:1  浮层组件未见 portal/Teleport，可能被 overflow 裁剪
+    src\editor\FormPanel.tsx:1  浮层组件未见 portal/Teleport，可能被 overflow 裁剪
+    src\editor\FragmentPanel.tsx:1  浮层组件未见 portal/Teleport，可能被 overflow 裁剪
+    src\editor\keyboard-authoring.ts:1  浮层组件未见 portal/Teleport，可能被 overflow 裁剪
+    src\editor\MobilePreviewDialog.tsx:1  浮层组件未见 portal/Teleport，可能被 overflow 裁剪
+    …… 另有 22 处
+G10 测试反作弊                            FAIL  3
+    tests\data-definition-authoring.test.tsx:638  it.skip('blocks retained and freshly rendered cross-branch reentry before the first core p
+    tests\data-definition-authoring.test.tsx:668  it.skip('keeps a fresh cross-branch callback usable after its lock-busy denial in the fina
+    tests\project-storage-acceptance.test.tsx:234  it.skip('keeps an invalid data-state draft out of persistence and drops it on remount', as
+G11 按文件覆盖率                           PASS
+G12 孤儿文件                             FAIL  1
+    src\code\sucrase-internals.d.ts  未被任何文件引用（疑似孤儿）
+G13 视觉缺陷（间距/层级/中文字体）                 FAIL  20
+    src\editor\canvas-resize.css:49  z-index 1 不在阶层刻度
+    src\editor\navigation.css:41  z-index 5 不在阶层刻度
+    src\editor\overlay-focus.css:5  z-index 5 不在阶层刻度
+    src\editor\selection.css:50  z-index 12 不在阶层刻度
+    src\editor\styles\shell-drag.css:30  z-index 1000 不在阶层刻度
+    src\editor\styles\shell-drag.css:88  z-index 999 不在阶层刻度
+    src\editor\styles\shell-inspectors.css:129  z-index 5 不在阶层刻度
+    src\editor\styles\shell-panels.css:138  z-index 5 不在阶层刻度
+    src\editor\styles\shell-panels.css:204  z-index 6 不在阶层刻度
+    src\editor\styles\shell-panels.css:490  z-index 5 不在阶层刻度
+    src\editor\styles\shell-responsive.css:108  z-index 70 不在阶层刻度
+    src\editor\styles\shell-selection.css:5  z-index 3 不在阶层刻度
+    …… 另有 8 处
+G14 AI 味签名                           PASS
+G15 改动范围                             PASS
+G16 动效纪律                             PASS
+G17 排版纪律                             FAIL  1
+    (project)  全站 14 种字号 > 6，先收敛字号阶
+G18 触控与表单                            FAIL  1
+    src\ui\LoginPage.tsx:47  h-screen —— 用 h-dvh（移动端工具栏吃视口）
+G19 浏览器兼容风险                          FAIL  15
+    src\application-runtime.css:2  100vh —— 移动端被工具栏切，改 100dvh（保留 vh 兜底）
+    src\application-runtime.css:34  100vh —— 移动端被工具栏切，改 100dvh（保留 vh 兜底）
+    src\application-runtime.css:40  100vh —— 移动端被工具栏切，改 100dvh（保留 vh 兜底）
+    src\editor\overlay-focus.css:1  疑似：sticky 与 overflow:hidden 同文件 —— Safari 里吸顶会失效
+    src\editor\page-management.css:2  100vh —— 移动端被工具栏切，改 100dvh（保留 vh 兜底）
+    src\editor\runtime.css:40  100vh —— 移动端被工具栏切，改 100dvh（保留 vh 兜底）
+    src\editor\styles\shell-panels.css:1  疑似：sticky 与 overflow:hidden 同文件 —— Safari 里吸顶会失效
+    src\editor\styles\shell-selection.css:1  疑似：sticky 与 overflow:hidden 同文件 —— Safari 里吸顶会失效
+    src\editor\styles\workbench-navigation.css:1  :has() 未用 @supports 包裹 —— Firefox <121 失效
+    src\editor\viewport.css:1  :has() 未用 @supports 包裹 —— Firefox <121 失效
+    src\materials\materials.css:1  :has() 未用 @supports 包裹 —— Firefox <121 失效
+    src\materials\materials.css:1  疑似：sticky 与 overflow:hidden 同文件 —— Safari 里吸顶会失效
+    …… 另有 3 处
+G20 数据管道风险                           PASS
+
+6/20 通过

@@ -1,0 +1,294 @@
+import { useMemo, useState } from 'react';
+import { Dialog } from '@base-ui/react/dialog';
+import { Plus, X } from 'lucide-react';
+import { Button, Tip } from '../ui/primitives';
+import type { EditorDocument } from '../../packages/editor/document';
+import {
+  FLOWS_SCHEMA_VERSION,
+  readFlowsPayload,
+  type FlowIssue,
+  type FlowsPayload,
+  type FlowStep,
+} from '../../packages/flow-model/flow-types';
+import { FlowCanvas } from './FlowCanvas';
+import { FlowPropertyPanel, type FlowSelection } from './FlowPropertyPanel';
+import {
+  addFlow,
+  addStep,
+  patchFlowMeta,
+  patchStep,
+  patchTrigger,
+  removeFlow,
+  removeStep,
+} from './flow-mutations';
+import { annotateIssues, flowValidateContext, guardAddStep } from './flow-limits';
+import { layoutFlow } from './flow-layout';
+import { FlowSourceView } from './FlowSourceView';
+import { FlowListSidebar } from './FlowListSidebar';
+import { validateForSave } from './flow-schema';
+import './flow-editor.css';
+
+/** 流程编排编辑器（§3.5 契约 C2b）：图视图为主作者面 + JSON 源码视图为逃生舱，等价读写同一份声明。 */
+
+type ViewMode = 'graph' | 'source';
+
+const serialize = (payload: FlowsPayload): string => JSON.stringify(payload, null, 2);
+
+const emptyPayload = (): FlowsPayload => ({ schemaVersion: FLOWS_SCHEMA_VERSION, flows: [] });
+
+export default function FlowEditorDialog({
+  document,
+  onClose,
+}: {
+  document: EditorDocument;
+  onClose: () => void;
+}) {
+  const [payload, setPayload] = useState<FlowsPayload>(() => {
+    const existing = readFlowsPayload(document.getSnapshot().plan.schema);
+    return existing ? structuredClone(existing) : emptyPayload();
+  });
+  const [savedJson, setSavedJson] = useState<string>(() => serialize(payload));
+  const [view, setView] = useState<ViewMode>('graph');
+  const [sourceText, setSourceText] = useState<string>(() => serialize(payload));
+  const [sourceDirty, setSourceDirty] = useState(false);
+  const [sourceProblems, setSourceProblems] = useState<FlowIssue[] | null>(null);
+  const [activeFlowId, setActiveFlowId] = useState<string | null>(payload.flows[0]?.id ?? null);
+  const [selection, setSelection] = useState<FlowSelection | null>(null);
+  const [limitMessage, setLimitMessage] = useState<string | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  // 校验上下文来自当前草稿（dimlu:dataModels / dimlu:connections 声明），随文档刷新。
+  const validateContext = useMemo(
+    () => flowValidateContext(document.getSnapshot().plan.schema as unknown as Record<string, unknown>),
+    [document, payload],
+  );
+  const issues = useMemo(
+    () => annotateIssues(payload, validateForSave(payload, validateContext)),
+    [payload, validateContext],
+  );
+  const activeFlow = payload.flows.find((flow) => flow.id === activeFlowId) ?? null;
+  const graph = useMemo(() => (activeFlow ? layoutFlow(activeFlow, issues) : null), [activeFlow, issues]);
+  const dirty = serialize(payload) !== savedJson;
+
+  const apply = (next: FlowsPayload) => {
+    setPayload(next);
+    setLimitMessage(null);
+    if (!next.flows.some((flow) => flow.id === activeFlowId)) {
+      setActiveFlowId(next.flows[0]?.id ?? null);
+      setSelection(null);
+    }
+  };
+  const guarded = (operation: () => FlowsPayload) => {
+    try {
+      apply(operation());
+    } catch (reason) {
+      setLimitMessage(reason instanceof Error ? reason.message : String(reason));
+    }
+  };
+
+  const switchView = (next: ViewMode) => {
+    if (next === view) return;
+    if (next === 'source') {
+      setSourceText(serialize(payload));
+      setSourceDirty(false);
+      setSourceProblems(null);
+      setView('source');
+      return;
+    }
+    // 切回图视图：源码脏时全量重解析；有解析/校验问题 → 拒绝打开并展示（AC-OR-20，不静默重排）。
+    if (sourceDirty) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(sourceText);
+      } catch (reason) {
+        setSourceProblems([
+          {
+            path: '/',
+            code: 'flow.schema.invalid',
+            message: `JSON 解析失败：${reason instanceof Error ? reason.message : String(reason)}`,
+          },
+        ]);
+        return;
+      }
+      const problems = validateForSave(parsed as FlowsPayload, validateContext);
+      if (problems.length) {
+        setSourceProblems(annotateIssues(parsed as FlowsPayload, problems));
+        return;
+      }
+      apply(parsed as FlowsPayload);
+    } else setSourceProblems(null);
+    setView('graph');
+  };
+
+  const save = () => {
+    if (issues.length) return;
+    document.setFlowsDeclaration(payload, '修改流程编排声明');
+    setSavedJson(serialize(payload));
+    setSourceDirty(false);
+  };
+
+  const chainLimit = activeFlow ? guardAddStep(activeFlow.steps.length, 'chain') : null;
+  const selectedStep =
+    activeFlow && selection?.stepId
+      ? activeFlow.steps.find((item) => item.id === selection.stepId)
+      : undefined;
+  const selectedIsForEach = selectedStep?.type === 'forEach';
+  const bodyLimit = selectedIsForEach ? guardAddStep(selectedStep.body.length, 'body') : null;
+
+  return (
+    <Dialog.Root open onOpenChange={(open) => !open && setConfirmDiscard(dirty)}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="material-modal-backdrop" />
+        <Dialog.Popup className="flow-editor" aria-label="流程编排编辑器">
+          <header className="flow-editor-header">
+            <Dialog.Title className="flow-editor-title">流程编排</Dialog.Title>
+            <div className="flow-view-switch" role="tablist" aria-label="声明视图切换">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={view === 'graph'}
+                className={`ui-button${view === 'graph' ? ' is-active' : ''}`}
+                onClick={() => switchView('graph')}
+              >
+                图视图
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={view === 'source'}
+                className={`ui-button${view === 'source' ? ' is-active' : ''}`}
+                onClick={() => switchView('source')}
+              >
+                JSON 源码
+              </button>
+            </div>
+            <div className="flow-editor-actions">
+              <Button variant="primary" disabled={issues.length > 0 || !dirty} onClick={save}>
+                保存到草稿
+              </Button>
+              <Dialog.Close className="ui-button" aria-label="关闭流程编排编辑器" onClick={() => setConfirmDiscard(dirty)}>
+                <X size={14} />
+              </Dialog.Close>
+            </div>
+          </header>
+          <div className="flow-editor-body">
+            <FlowListSidebar
+              payload={payload}
+              activeFlowId={activeFlowId}
+              onSelect={(flowId) => {
+                setActiveFlowId(flowId);
+                setSelection(null);
+              }}
+              onCreate={() => guarded(() => addFlow(payload))}
+              onRemove={(flowId) => {
+                setSelection(null);
+                guarded(() => removeFlow(payload, flowId));
+              }}
+              onPatchMeta={(flowId, patch) =>
+                guarded(() => patchFlowMeta(payload, flowId, patch))
+              }
+            />
+            {view === 'graph' ? (
+              <section className="flow-graph-pane" aria-label="流程图视图">
+                {activeFlow && graph ? (
+                  <>
+                    <div className="flow-graph-toolbar">
+                      <Tip content={chainLimit ?? '在主链末尾添加步骤'}>
+                        <Button
+                          disabled={!!chainLimit}
+                          aria-label="添加步骤"
+                          onClick={() => guarded(() => addStep(payload, activeFlow.id, { type: 'query' }))}
+                        >
+                          <Plus size={14} />
+                          添加步骤
+                        </Button>
+                      </Tip>
+                      {selectedIsForEach && (
+                        <Tip content={bodyLimit ?? '向循环体添加步骤'}>
+                          <Button
+                            disabled={!!bodyLimit}
+                            aria-label="向循环体添加步骤"
+                            onClick={() =>
+                              guarded(() =>
+                                addStep(payload, activeFlow.id, {
+                                  bodyOf: selection!.stepId!,
+                                  type: 'query',
+                                }),
+                              )
+                            }
+                          >
+                            <Plus size={14} />
+                            循环体加步骤
+                          </Button>
+                        </Tip>
+                      )}
+                      {limitMessage && (
+                        <span className="flow-limit-message" role="alert">
+                          {limitMessage}
+                        </span>
+                      )}
+                      {issues.length > 0 && (
+                        <span className="flow-issue-count" role="status">
+                          {issues.length} 个校验问题
+                        </span>
+                      )}
+                    </div>
+                    <div className="flow-graph-scroll">
+                      <FlowCanvas
+                        graph={graph}
+                        selection={{ stepId: selection?.stepId ?? null }}
+                        onSelect={(stepId) =>
+                          setSelection(stepId ? { flowId: activeFlow.id, stepId } : null)
+                        }
+                        ariaLabel={`流程 ${activeFlow.title} 画布`}
+                      />
+                    </div>
+                    <FlowPropertyPanel
+                      flow={activeFlow}
+                      selection={selection ?? { flowId: activeFlow.id, stepId: null }}
+                      issues={issues}
+                      onPatchTrigger={(patch) => guarded(() => patchTrigger(payload, activeFlow.id, patch))}
+                      onPatchStep={(stepId, patch) =>
+                        guarded(() => patchStep(payload, activeFlow.id, stepId, patch as Partial<FlowStep>))
+                      }
+                      onRemoveStep={(stepId) => guarded(() => removeStep(payload, activeFlow.id, stepId))}
+                    />
+                  </>
+                ) : (
+                  <p className="editor-note">选择或新建一个流程开始编辑。</p>
+                )}
+              </section>
+            ) : (
+              <FlowSourceView
+                sourceText={sourceText}
+                sourceProblems={sourceProblems}
+                validateContext={validateContext}
+                onTextChange={(value, problems, dirty) => {
+                  setSourceText(value);
+                  setSourceDirty(dirty);
+                  setSourceProblems(problems.length ? problems : null);
+                }}
+              />
+            )}
+          </div>
+          {confirmDiscard && (
+            <div className="flow-discard-confirm" role="alertdialog" aria-label="放弃未保存的修改？">
+              <p>有未保存的流程编辑，关闭将丢弃。</p>
+              <div className="flow-editor-actions">
+                <Button onClick={() => setConfirmDiscard(false)}>继续编辑</Button>
+                <Button
+                  variant="danger"
+                  onClick={() => {
+                    setConfirmDiscard(false);
+                    onClose();
+                  }}
+                >
+                  放弃修改
+                </Button>
+              </div>
+            </div>
+          )}
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

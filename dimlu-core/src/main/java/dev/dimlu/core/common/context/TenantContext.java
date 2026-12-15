@@ -32,6 +32,26 @@ public final class TenantContext {
                 API_KEY_SUBJECT_PREFIX + apiKeyId, requestId));
     }
 
+    /** 流程执行上下文注入入口（P4-SPEC-ORCHESTRATION §5.4）：无 userId（不引入第四凭据形态），
+     *  subject = "flow:&lt;flowId&gt;:&lt;runId&gt;"（引擎线程内 delegate 执行的审计主体）。 */
+    public static final String FLOW_SUBJECT_PREFIX = "flow:";
+
+    public static void setForFlow(UUID tenantId, String flowId, String processInstanceId, String requestId) {
+        CURRENT.set(new Ctx(tenantId, null,
+                FLOW_SUBJECT_PREFIX + flowId + ":" + processInstanceId, requestId));
+    }
+
+    /** 流程执行等无 userId 场景的显式恢复入口：subject 原样保留（DataQueryService 异步传播同源）。 */
+    public static void setFull(UUID tenantId, UUID userId, String subject, String requestId) {
+        CURRENT.set(new Ctx(tenantId, userId, subject, requestId));
+    }
+
+    /** 无 user 上下文返回 null 而不抛异常（流程执行链路：data_rows 无归属列，§5.4）。 */
+    public static UUID userIdOrNull() {
+        Ctx ctx = CURRENT.get();
+        return ctx == null ? null : ctx.userId;
+    }
+
     public static UUID tenantId() {
         Ctx ctx = CURRENT.get();
         if (ctx == null || ctx.tenantId == null) {

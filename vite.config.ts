@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath } from 'node:url';
 import { monacoPurifyResolver } from './scripts/monaco-purify.ts';
+import { flowSchemaSync } from './scripts/vite-plugin-flow-schema.ts';
 
 const createMonacoPurifyResolver = () => monacoPurifyResolver(fileURLToPath(new URL('.', import.meta.url)));
 
@@ -15,7 +16,7 @@ if (proxyEnabled) {
 }
 
 export default defineConfig({
-  plugins: [createMonacoPurifyResolver(), react(), tailwindcss()],
+  plugins: [flowSchemaSync(), createMonacoPurifyResolver(), react(), tailwindcss()],
   optimizeDeps: { rolldownOptions: { plugins: [createMonacoPurifyResolver()] } },
   worker: { plugins: () => [createMonacoPurifyResolver()] },
   ...(proxyEnabled
@@ -26,6 +27,19 @@ export default defineConfig({
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         runtime: fileURLToPath(new URL('./canvas-runtime.html', import.meta.url)),
+      },
+      output: {
+        // 流程图编辑器独立 chunk（AC-OR-22）：src/flow-editor + @xyflow/react 一个 chunk，
+        // 预算 ≤250KB(gz) 由 scripts/check-flow-editor-budget.mjs 在 build 链断言；
+        // 不进运行时首屏 180KB(gz) 预算，工作台渲染链零感知。
+        advancedChunks: {
+          groups: [
+            {
+              name: 'flow-editor',
+              test: /src[\\/]flow-editor[\\/]|node_modules[\\/]@xyflow[\\/]/,
+            },
+          ],
+        },
       },
     },
   },

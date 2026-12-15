@@ -32,15 +32,29 @@ public class DataRowService {
     private final DataModelResolver models;
     private final DataRowValidator validator;
     private final AppRepository apps;
+    /** C3 data.changed 触发钩子（P4-SPEC-ORCHESTRATION §4.1）：写事务内原子启动；测试用 NO_OP。 */
+    private final dev.dimlu.core.flow.port.RowChangeTrigger rowChangeTrigger;
     private final ObjectMapper mapper = new ObjectMapper();
 
+    /** 既有测试用构造：不接触发钩子（C2 契约测试行为不变）。 */
     public DataRowService(DataRowRepository rows, DataModelResolver models,
                           DataRowValidator validator, AppRepository apps) {
+        this(rows, models, validator, apps, NO_OP_TRIGGER);
+    }
+
+    /** Spring 装配构造（C3 data.changed 同事务触发接入）。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    public DataRowService(DataRowRepository rows, DataModelResolver models,
+                          DataRowValidator validator, AppRepository apps,
+                          dev.dimlu.core.flow.port.RowChangeTrigger rowChangeTrigger) {
         this.rows = rows;
         this.models = models;
         this.validator = validator;
         this.apps = apps;
+        this.rowChangeTrigger = rowChangeTrigger;
     }
+
+    private static final dev.dimlu.core.flow.port.RowChangeTrigger NO_OP_TRIGGER = (appId, modelId, rowId, op, version) -> { };
 
     public record RowView(UUID id, JsonNode data, long version, Instant createdAt, Instant updatedAt) {}
 
@@ -51,7 +65,10 @@ public class DataRowService {
         checkData(model, data);
         Instant now = Instant.now();
         DataRow row = new DataRow(UUID.randomUUID(), appId, modelId, writeJson(data), 1L, now, now, null);
-        return rows.insert(row);
+        DataRow inserted = rows.insert(row);
+        // data.changed 同事务触发（引擎共享事务管理器 → 原子提交/回滚，AC-OR-07/E04）
+        rowChangeTrigger.onRowChanged(appId, modelId, inserted.id(), "create", inserted.version());
+        return inserted;
     }
 
     /** #23：分页 + filter 白名单 + sort 单字段；越界 400 不 clamp。 */
@@ -93,7 +110,9 @@ public class DataRowService {
             DataRow fresh = rows.findById(appId, rowId).orElseThrow(BusinessException::notFound);
             throw BusinessException.conflict(java.util.Map.of("currentVersion", fresh.version()));
         }
-        return view(rows.findById(appId, rowId).orElseThrow(BusinessException::notFound));
+        RowView updated = view(rows.findById(appId, rowId).orElseThrow(BusinessException::notFound));
+        rowChangeTrigger.onRowChanged(appId, modelId, rowId, "update", updated.version());
+        return updated;
     }
 
     /** #26：软删；重复删除第二次 404（重试安全）；跨模型 id 统一 404（QA-2 P1-2）。 */
@@ -103,7 +122,25 @@ public class DataRowService {
         DataRow current = rows.findById(appId, rowId).orElseThrow(BusinessException::notFound);
         if (!modelId.equals(current.modelId())) throw BusinessException.notFound();
         if (!rows.softDelete(appId, rowId)) throw BusinessException.notFound();
+        rowChangeTrigger.onRowChanged(appId, modelId, rowId, "delete", current.version());
         return rowId;
+    }
+
+    /**
+     * 流程 updateRow 步骤专用（P4-SPEC-ORCHESTRATION §4.2）：无 If-Match CAS——顺序编排无并发
+     * 竞争方（契约声明），版本照常递增（读当前版本做 CAS 提交，竞态登记为已知限制）。
+     * 校验/归属/越权语义与 #25 完全同链。
+     */
+    public RowView updateByFlow(UUID appId, String modelId, UUID rowId, JsonNode data) {
+        assertApp(appId);
+        JsonNode model = models.model(appId, modelId);
+        DataRow current = rows.findById(appId, rowId).orElseThrow(BusinessException::notFound);
+        if (!modelId.equals(current.modelId())) throw BusinessException.notFound();
+        checkData(model, data);
+        if (!rows.casUpdate(appId, rowId, current.version(), writeJson(data))) {
+            throw BusinessException.notFound(); // 并发删除窗口：软删已发生，对流程即资源不存在
+        }
+        return view(rows.findById(appId, rowId).orElseThrow(BusinessException::notFound));
     }
 
     /** 查询端点复用：已声明字段白名单 + ≤1000 行（由调用方限制），返回截断标记。 */

@@ -67,11 +67,14 @@ public class DataQueryService {
         String kind = declaration.path("kind").asText();
         // TenantContext/MDC 为 ThreadLocal：异步预算线程须显式继承请求上下文，
         // 否则租户拦截器拒绝裸查询（真库冒烟实证）；用户态数据 API 只需 tid/sub/requestId 三元组。
+        // C3 流程执行链路（P4-SPEC-ORCHESTRATION §5.4）：无 userId，subject = "flow:<flowId>:<runId>"
+        // 原样传播（userIdOrNull + setFull，不破坏既有 subject 语义）。
         UUID tenantId = dev.dimlu.core.common.context.TenantContext.tenantId();
-        UUID tenantUser = dev.dimlu.core.common.context.TenantContext.userId();
+        UUID tenantUser = dev.dimlu.core.common.context.TenantContext.userIdOrNull();
+        String tenantSubject = dev.dimlu.core.common.context.TenantContext.subjectOrNull();
         String tenantRequestId = dev.dimlu.core.common.context.TenantContext.requestId();
         CompletableFuture<List<Object>> future = CompletableFuture.supplyAsync(() -> {
-            dev.dimlu.core.common.context.TenantContext.set(tenantId, tenantUser, tenantRequestId);
+            dev.dimlu.core.common.context.TenantContext.setFull(tenantId, tenantUser, tenantSubject, tenantRequestId);
             org.slf4j.MDC.put("requestId", tenantRequestId);
             try {
                 return executeDeclaration(appId, declaration, input);

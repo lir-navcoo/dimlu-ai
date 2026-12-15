@@ -39,6 +39,11 @@
          依据 Maven Central 最新 GA 写死，禁止 latest。spring-security-crypto 不写版本，
          由 Boot 3.5.14 BOM 锁定 spring-security 6.5.10（§2 决策 2：版本随 Spring Boot BOM）。 -->
     <nimbus-jose-jwt.version>10.3</nimbus-jose-jwt.version>
+    <!-- P4-SPEC-ORCHESTRATION §0.2：Flowable 7.1.0（Apache-2.0，Jakarta 系，Boot 3.5.x 兼容）。
+         选 starter-process（process 引擎最小嵌入形态）而非全量 starter：全量会自动装配
+         CMMN/DMN/App/IDM 四引擎（+40 张表 +beans），与 §10.4 登记的「约 17 张 ACT_*」足迹矛盾；
+         实现注记登记该 artifact 细化，版本锚定与许可证不变。 -->
+    <flowable.version>7.1.0</flowable.version>
   </properties>
 
   <dependencyManagement>
@@ -114,9 +119,25 @@
       <artifactId>spring-security-crypto</artifactId>
     </dependency>
 
+    <!-- C3 编排引擎（P4-SPEC-ORCHESTRATION §5，ADR-0016）：内嵌 process 引擎，
+         与业务共享 DataSource/事务管理器；无 MQ——async executor 用 ACT_RU_JOB + 进程内线程池。 -->
+    <dependency>
+      <groupId>org.flowable</groupId>
+      <artifactId>flowable-spring-boot-starter-process</artifactId>
+      <version>${flowable.version}</version>
+    </dependency>
+
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- 仅测试域：Flowable 引擎冒烟用内存库（EPL-1.0/MPL-2.0 双许可，GPL 家族禁入白名单外无冲突）。
+         生产镜像不含此依赖（scope=test 不进 fat jar）。 -->
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <version>2.3.232</version>
       <scope>test</scope>
     </dependency>
   </dependencies>

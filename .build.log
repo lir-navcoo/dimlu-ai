@@ -1,0 +1,68 @@
+
+> dimlu-ai@0.1.0 build
+> tsc --noEmit && vite build
+
+[36mvite v8.3.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 4503 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/canvas-runtime.html                            0.57 kB │ gzip:   0.36 kB
+dist/index.html                                     4.19 kB │ gzip:   1.75 kB
+dist/assets/codicon-DF1abBS2.ttf                  153.22 kB
+dist/assets/method-worker-Pt8b2DMg.js             160.09 kB
+dist/assets/editor.worker-CRz__AKW.js             303.77 kB
+dist/assets/json.worker-CV9fqkUp.js               433.12 kB
+dist/assets/css.worker-DwfUZ3fB.js              1,078.23 kB
+dist/assets/ts.worker-DvEKW8Yk.js               6,927.78 kB
+dist/assets/runtime-CVUy66uB.css                   81.71 kB │ gzip:  15.57 kB
+dist/assets/monaco-n7clI0si.css                    86.92 kB │ gzip:  13.74 kB
+dist/assets/editor-DjpsE8to.css                    99.09 kB │ gzip:  14.20 kB
+dist/assets/main-B-QC7T00.css                     156.66 kB │ gzip:  29.46 kB
+dist/assets/runtime-CVqs0s-z.js                     0.10 kB │ gzip:   0.10 kB
+dist/assets/modulepreload-polyfill-P2Xu9kJm.js      0.67 kB │ gzip:   0.38 kB
+dist/assets/javascript-BSx1z9Ek.js                  0.68 kB │ gzip:   0.41 kB
+dist/assets/rolldown-runtime-BWaJ3C7D.js            0.91 kB │ gzip:   0.51 kB
+dist/assets/MobilePreview-Bh3SAPn-.js               2.41 kB │ gzip:   1.33 kB
+dist/assets/cssMode-0CmaQEuv.js                     2.94 kB │ gzip:   1.13 kB
+dist/assets/main-DK3OtnGC.js                        3.17 kB │ gzip:   1.57 kB
+dist/assets/css-DIMkf-bt.js                         4.36 kB │ gzip:   1.33 kB
+dist/assets/typescript-Lw0Ia2mo.js                  4.67 kB │ gzip:   1.94 kB
+dist/assets/react-dom-B6AC2T7v.js                  11.67 kB │ gzip:   4.09 kB
+dist/assets/jsonMode-jrtA5XXb.js                   12.16 kB │ gzip:   4.43 kB
+dist/assets/workers-Dqxw7AI8.js                    13.14 kB │ gzip:   3.96 kB
+dist/assets/tsMode-BcSq-qsP.js                     21.84 kB │ gzip:   6.15 kB
+dist/assets/browser-c0q6sMiE.js                    23.46 kB │ gzip:   8.86 kB
+dist/assets/lspLanguageFeatures-CRoX94MH.js        28.22 kB │ gzip:   7.17 kB
+dist/assets/rich-text-view-DaFlMnQ_.js            157.34 kB │ gzip:  45.53 kB
+dist/assets/server.browser-4ySAF0so.js            201.70 kB │ gzip:  61.57 kB
+dist/assets/compiler-BU8YiDnp.js                  202.44 kB │ gzip:  46.50 kB
+dist/assets/rich-text-DRFOsLnk.js                 530.40 kB │ gzip: 162.30 kB
+dist/assets/monaco-CT6LKMoi.js                  1,192.56 kB │ gzip: 303.52 kB
+dist/assets/main-Ctk_98JG.js                    1,542.40 kB │ gzip: 450.34 kB
+dist/assets/editor.api-Q02qpVJX.js              2,739.61 kB │ gzip: 706.37 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[33m[33m[MODULE_LEVEL_DIRECTIVE] [0mThe semantics of the module level directive "use no memo" in "node_modules/react-compiler-runtime/dist/index.js" may not be preserved when bundling.
+    [38;5;246m╭[0m[38;5;246m─[0m[38;5;246m[[0m node_modules/react-compiler-runtime/dist/index.js:14:1 [38;5;246m][0m
+    [38;5;246m│[0m
+ [38;5;246m14 │[0m "use no memo";
+ [38;5;240m   │[0m ───────┬──────  
+ [38;5;240m   │[0m        ╰──────── module level directive may not be preserved
+ [38;5;240m   │[0m 
+ [38;5;240m   │[0m [38;5;115mHelp[0m: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+[38;5;246m────╯[0m
+[39m
+[32m✓ built in 9.96s[39m
+[33m[33m[PLUGIN_TIMINGS] [0mJavaScript callbacks ran for 9.5s of this 9.9s build (96%).
+5 callbacks are listed without a time. Their calls overlapped, so the time inside one call includes work from other calls. To find their cost, profile the build with `node --cpu-prof`:
+  - plugin vite:css transform (121 calls)
+  - plugin vite:worker load (4 calls)
+  - plugin vite:worker-import-meta-url transform (4 calls)
+  … and 2 more
+See https://rolldown.rs/reference/InputOptions.checks#bundlertimings for more details.
+[39m

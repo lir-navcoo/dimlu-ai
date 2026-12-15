@@ -11,6 +11,7 @@ import {
 import { DocumentPages } from './document-pages';
 import { DocumentModels } from './document-models';
 import { DocumentActions } from './document-actions';
+import { DocumentFlows } from './document-flows';
 import { DocumentNodeProps } from './document-node-props';
 import { DocumentNodes } from './document-nodes';
 import { DocumentClipboard } from './document-clipboard';
@@ -49,6 +50,7 @@ export class EditorDocument {
   private readonly pages: DocumentPages;
   private readonly models: DocumentModels;
   private readonly actions: DocumentActions;
+  private readonly flows: DocumentFlows;
   private readonly nodeProps: DocumentNodeProps;
   private readonly nodes: DocumentNodes;
   private readonly clipboardDomain: DocumentClipboard;
@@ -94,6 +96,7 @@ export class EditorDocument {
     this.pages = new DocumentPages(this.host);
     this.models = new DocumentModels(this.host);
     this.actions = new DocumentActions(this.host);
+    this.flows = new DocumentFlows(this.host);
     this.nodeProps = new DocumentNodeProps(this.host);
     this.nodes = new DocumentNodes(this.host);
     this.clipboardDomain = new DocumentClipboard(this.host);
@@ -286,6 +289,9 @@ export class EditorDocument {
     >,
   ) => this.actions.updateApplicationMethod(methodId, patch);
   removeApplicationMethod = (methodId: string) => this.actions.removeApplicationMethod(methodId);
+  setFlowsDeclaration = (payload: unknown, change?: string) =>
+    this.flows.setFlowsDeclaration(payload, change);
+  removeFlowsDeclaration = (change?: string) => this.flows.removeFlowsDeclaration(change);
   liftPageAction = (pageId: string, name: string) =>
     this.actions.liftPageAction(pageId, name);
   setPageEnterActions = (pageId: string, actions: import('../schema/types').ActionCall[]) =>

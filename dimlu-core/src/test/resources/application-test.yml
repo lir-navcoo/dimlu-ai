@@ -1,4 +1,6 @@
 # 测试上下文：跳过真实 RustFS 探测；DS/Redis 指向不可达地址（不发起请求就不会连）。
+# C3：Flowable 引擎自动装配排除（真 PG 不可达，引擎建连即失败）——引擎单点链路全部
+# 经 ObjectProvider 惰性解析，上下文可装配、运行期 fail-fast；引擎行为由真库冒烟验证。
 spring:
   datasource:
     url: jdbc:postgresql://127.0.0.1:1/dimlu
@@ -7,6 +9,28 @@ spring:
   data:
     redis:
       url: redis://127.0.0.1:1
+  autoconfigure:
+    # 列表属性不跨 property source 合并：application.yml 的 exclude 会被此处覆盖——
+    # 测试上下文额外排除 process 引擎自动装配（真 PG 不可达，引擎建连即失败）。
+    exclude:
+      - org.flowable.spring.boot.RestApiAutoConfiguration
+      - org.flowable.spring.boot.app.AppEngineAutoConfiguration
+      - org.flowable.spring.boot.app.AppEngineServicesAutoConfiguration
+      - org.flowable.spring.boot.cmmn.CmmnEngineAutoConfiguration
+      - org.flowable.spring.boot.cmmn.CmmnEngineServicesAutoConfiguration
+      - org.flowable.spring.boot.dmn.DmnEngineAutoConfiguration
+      - org.flowable.spring.boot.dmn.DmnEngineServicesAutoConfiguration
+      - org.flowable.spring.boot.idm.IdmEngineAutoConfiguration
+      - org.flowable.spring.boot.idm.IdmEngineServicesAutoConfiguration
+      - org.flowable.spring.boot.eventregistry.EventRegistryAutoConfiguration
+      - org.flowable.spring.boot.eventregistry.EventRegistryServicesAutoConfiguration
+      - org.flowable.spring.boot.FlowableJpaAutoConfiguration
+      - org.flowable.spring.boot.EndpointAutoConfiguration
+      - org.flowable.spring.boot.actuate.info.FlowableInfoAutoConfiguration
+      - org.flowable.spring.boot.FlowableSecurityAutoConfiguration
+      - org.flowable.spring.boot.ldap.FlowableLdapAutoConfiguration
+      - org.flowable.spring.boot.ProcessEngineAutoConfiguration
+      - org.flowable.spring.boot.ProcessEngineServicesAutoConfiguration
 
 dimlu:
   tenant-id: 11111111-1111-1111-1111-111111111111

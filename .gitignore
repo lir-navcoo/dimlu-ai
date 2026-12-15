@@ -17,3 +17,10 @@ __pycache__/
 # Scheduled backup artifacts and logs (R-1, 2026-12-14): local-only, never commit
 outputs/backup/
 outputs/backup-log/
+# flow-model schema 构建期同步副本：唯一签发文件在 dimlu-core 资源侧，禁止手工编辑本副本
+src/flow-editor/__generated__/
+
+# Local build/verification artifacts (never commit)
+.build-*/
+.cache-quarantine-outside/
+.gates/

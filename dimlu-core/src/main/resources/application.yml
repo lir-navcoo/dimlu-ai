@@ -4,6 +4,26 @@
 spring:
   application:
     name: dimlu-core
+  # C3 足迹纪律（P4-SPEC-ORCHESTRATION §10.4 / ADR-0016）：只装配 process 引擎，
+  # 排除 CMMN/DMN/App/IDM/EventRegistry/Form 等无关引擎自动装配（避免 +40 张表与 bean）。
+  autoconfigure:
+    exclude:
+      - org.flowable.spring.boot.RestApiAutoConfiguration
+      - org.flowable.spring.boot.app.AppEngineAutoConfiguration
+      - org.flowable.spring.boot.app.AppEngineServicesAutoConfiguration
+      - org.flowable.spring.boot.cmmn.CmmnEngineAutoConfiguration
+      - org.flowable.spring.boot.cmmn.CmmnEngineServicesAutoConfiguration
+      - org.flowable.spring.boot.dmn.DmnEngineAutoConfiguration
+      - org.flowable.spring.boot.dmn.DmnEngineServicesAutoConfiguration
+      - org.flowable.spring.boot.idm.IdmEngineAutoConfiguration
+      - org.flowable.spring.boot.idm.IdmEngineServicesAutoConfiguration
+      - org.flowable.spring.boot.eventregistry.EventRegistryAutoConfiguration
+      - org.flowable.spring.boot.eventregistry.EventRegistryServicesAutoConfiguration
+      - org.flowable.spring.boot.FlowableJpaAutoConfiguration
+      - org.flowable.spring.boot.EndpointAutoConfiguration
+      - org.flowable.spring.boot.actuate.info.FlowableInfoAutoConfiguration
+      - org.flowable.spring.boot.FlowableSecurityAutoConfiguration
+      - org.flowable.spring.boot.ldap.FlowableLdapAutoConfiguration
   datasource:
     url: ${DIMLU_PG_URL}
     username: ${DIMLU_PG_USER}

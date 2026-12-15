@@ -60,6 +60,7 @@ import {
 } from '../packages/editor/project-storage';
 import { ProjectMenu, RemoteDraftSaveNotice } from './editor/ProjectMenu';
 import { MobilePreviewDialog } from './editor/MobilePreviewDialog';
+import { FlowEditorEntry } from './editor/FlowEditorEntry';
 import {
   ApplicationDirectory,
   applicationProjectStorageKey,
@@ -646,6 +647,7 @@ function Workbench({
   } = snapshot;
   const session = useEditorSession();
   const [pageLogicRequest, setPageLogicRequest] = useState<{ pageId: string }>();
+  const [flowEditorOpen, setFlowEditorOpen] = useState(false);
   const routeState = useRef({ document, plan, session });
   routeState.current = { document, plan, session };
   useLayoutEffect(() => {
@@ -1135,6 +1137,9 @@ function Workbench({
                     <Menu.Item className="ui-menu-item" onClick={onManageApplication}>
                       应用设置
                     </Menu.Item>
+                    <Menu.Item className="ui-menu-item" onClick={() => setFlowEditorOpen(true)}>
+                      流程编排…
+                    </Menu.Item>
                     <Menu.Item className="ui-menu-item" onClick={onRunApplication}>
                       运行当前应用
                     </Menu.Item>
@@ -1232,6 +1237,9 @@ function Workbench({
               ? '本地副本已保护，当前编辑不会覆盖；可通过“本地项目菜单”确认替换。'
               : '当前修改仍保留在内存，可通过“本地项目菜单”重试保存。'}
           </div>
+        )}
+        {flowEditorOpen && (
+          <FlowEditorEntry document={document} onClose={() => setFlowEditorOpen(false)} />
         )}
         <Tabs.Root
           className="workspace"

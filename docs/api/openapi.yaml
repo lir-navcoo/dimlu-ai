@@ -56,6 +56,12 @@ tags:
     description: 凭据管理（仅浏览器用户态可调；key 不能造 key）
   - name: Auth
     description: 浏览器会话（不适用于 API Key 场景；key 态请求一律 404）
+  - name: Flow Runs
+    description: C3 流程触发与执行历史（仅用户态；key 态 404；env 模式 404）
+  - name: Flow Webhooks
+    description: C3 Webhook 凭据管理（仅用户态；secret sha256 单向、明文一次性）
+  - name: Webhook Ingress
+    description: C3 Webhook 入站面（独立 X-Hook-Secret 域，非 C7 凭据体系）
 
 paths:
   /apps:
@@ -738,6 +744,233 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Envelope" }
 
+  # ---- C3 流程编排（P4-SPEC-ORCHESTRATION.md §7.2，#28–34）----
+  # 认证分三面：#28–33 仅用户态（key 态 404——不纳入开放面，AC-OR-16）；
+  # #34 是独立的 Webhook 入站面（X-Hook-Secret secret 认证，非 C7 凭据体系）；
+  # env 模式（DIMLU_AUTH_MODE=env）下 #28–34 全部 404。
+  /apps/{appId}/flows/{flowId}/run:
+    post:
+      tags: [Flow Runs]
+      summary: 手动触发流程（#28，仅用户态）
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - name: flowId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                clientRequestId: { type: string, format: uuid, description: 可选；作为 process businessKey，不强制唯一 }
+      responses:
+        "202":
+          description: 已同步启动（执行异步）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          runId: { type: string, description: processInstanceId }
+                          flowId: { type: string }
+                          status: { type: string, example: running }
+        "404": { description: flow 不在 active release / 越权 }
+        "422": { description: trigger.type 非 manual / 引擎不可用 }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /apps/{appId}/flow-runs:
+    get:
+      tags: [Flow Runs]
+      summary: 执行历史分页（#29，仅用户态；Flowable ACT_HI_* 投影）
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/limit"
+        - name: flowId
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { type: string, enum: [running, completed, failed] }
+      responses:
+        "200":
+          description: 分页 {items,total,page,limit,hasMore}
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          items:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                processInstanceId: { type: string }
+                                flowId: { type: string }
+                                triggerType: { type: string, enum: [manual, scheduled, data.changed, webhook] }
+                                businessKey: { type: string, nullable: true }
+                                startTime: { type: string, format: date-time }
+                                endTime: { type: string, format: date-time, nullable: true }
+                                durationMs: { type: integer, nullable: true }
+                                state: { type: string, enum: [running, completed, failed] }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "404": { description: app 不存在/越权 }
+
+  /apps/{appId}/flow-runs/{processInstanceId}:
+    get:
+      tags: [Flow Runs]
+      summary: run 详情（#30，仅用户态；跨租户统一 404）
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - name: processInstanceId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 详情含 steps（ACT_HI_ACTINST 投影）、lastError、initiator
+        "404": { description: 不存在/跨租户 }
+
+  /apps/{appId}/flow-webhooks:
+    get:
+      tags: [Flow Webhooks]
+      summary: Webhook 管理分页（#31，仅用户态；响应无 secret）
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/limit"
+      responses:
+        "200": { description: 分页 {items:[{id,flowId,name,enabled,createdAt,lastRotatedAt}],...} }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+    post:
+      tags: [Flow Webhooks]
+      summary: 创建 Webhook（#32，仅用户态）
+      description: |
+        flowId 须指向 active release 中 trigger.type=webhook 的流程（422）。
+        **secret 明文仅本次响应返回一次**，库内只存 sha256（C7 凭据先例 ADR-0010）。
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [flowId, name]
+              properties:
+                flowId: { type: string }
+                name: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        "201": { description: 创建成功（{id, secret}，明文仅此一次） }
+        "404": { description: app 不存在/越权 }
+        "422": { description: flow 不存在/非 webhook 触发 }
+
+  /apps/{appId}/flow-webhooks/{hookId}/rotate:
+    post:
+      tags: [Flow Webhooks]
+      summary: 轮换 secret（#33，仅用户态；轮换即时生效，旧 secret 立即失效）
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - name: hookId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: "{id, secret}（明文仅此一次）" }
+        "404": { description: hook 不存在/已删/越权 }
+
+  /apps/{appId}/flow-webhooks/{hookId}:
+    delete:
+      tags: [Flow Webhooks]
+      summary: 删除 Webhook（#33，仅用户态；软删，重复删除 404）
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - name: hookId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: "{id}" }
+        "404": { description: hook 不存在/已删/越权 }
+
+  /hooks/{appId}/{hookId}:
+    post:
+      tags: [Webhook Ingress]
+      summary: Webhook 入站触发（#34，独立 secret 安全域）
+      description: |
+        认证 = `X-Hook-Secret` 头（时序安全比较）。限流 30/min/hook；载荷 ≤64KB、JSON depth ≤5、
+        必须 object。可选 `X-Dimlu-Request-Id` 头作为 businessKey（不强制唯一——重放防护主防线
+        为 secret+限流）。任一前置不满足（hook 不存在/未绑定/未启用/流程未激活）统一 404；
+        secret 不符 401。
+      parameters:
+        - name: appId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: hookId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: X-Hook-Secret
+          in: header
+          required: true
+          schema: { type: string }
+        - name: X-Dimlu-Request-Id
+          in: header
+          required: false
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 任意 JSON object（≤64KB、depth ≤5）
+      responses:
+        "202":
+          description: 已同步启动（执行异步；envelope code 0）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          processInstanceId: { type: string }
+        "401": { description: secret 不符（时序安全比较） }
+        "404": { description: hook 不存在/未绑定 secret/流程未激活/env 模式 }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 components:
   securitySchemes:
     bearerJwt:
@@ -783,6 +1016,22 @@ components:
       schema: { type: string }
       description: 幂等键；同 key 同 hash 重放返回首次结果，异 hash 409
   responses:
+    RateLimited:
+      description: 限流超限（429 RATE_LIMITED；data:{limit,resetAt,scope}，附 Retry-After；
+        C3 scope 枚举扩值 flow-manual / flow-webhook，E15 知会）
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      limit: { type: integer }
+                      resetAt: { type: string, format: date-time }
+                      scope: { type: string }
     ValidationFailed:
       description: 参数/schema 校验失败（400 或 422）
       content:

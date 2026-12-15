@@ -7,10 +7,13 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -22,6 +25,7 @@ import dev.dimlu.core.common.api.BusinessException;
 import dev.dimlu.core.common.config.DimluProperties;
 import dev.dimlu.core.common.json.CanonicalJson;
 import dev.dimlu.core.common.json.StructuralValidator;
+import dev.dimlu.core.flow.port.FlowTranslatePort;
 import dev.dimlu.core.release.port.CompileGateContract;
 import dev.dimlu.core.release.port.CompileGatePort;
 
@@ -30,6 +34,8 @@ import dev.dimlu.core.release.port.CompileGatePort;
  * 序列 = Java structural 校验（与 P1 同一份 StructuralValidator）→ POST /internal/compile
  * → canonical/schemaHash/diagnosticsDigest 仍由 Java CanonicalJson 唯一实现（能力缝红线，§5.2：
  * node 响应不含任何 hash 字段，本实现也绝不读它）。
+ * C3（P4-SPEC-ORCHESTRATION §6.2）：文档含 dimlu:flows 时追加 POST /internal/flows/translate
+ * → flowHashes（bpmnHash 翻译产物哈希，翻译权威在 TS；无流程声明零调用零 diff）。
  * 降级 fail-closed：不可达/超时/非 200/响应契约违约/版本不在白名单 → 503 COMPILE_GATE_UNAVAILABLE，
  * 绝不静默降级 structural；无自动重试（§7.2）。
  */
@@ -40,17 +46,31 @@ public class NodeCompileGate implements CompileGatePort {
     private static final Logger log = LoggerFactory.getLogger(NodeCompileGate.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
+    /** C3 翻译产物哈希键（bundle flowHashes 内容字段的来源）。 */
+    public static final String FLOWS_EXTENSION_KEY = "dimlu:flows";
+
     private final StructuralValidator validator;
     private final HttpClient http;
     private final URI compileEndpoint;
+    private final URI flowTranslateEndpoint;
     private final Duration readTimeout;
+    private final ObjectProvider<FlowTranslatePort> flowTranslator;
 
+    /** 测试兼容构造：不接流程翻译端口（无 dimlu:flows 文档的既有测试零改动）。 */
     public NodeCompileGate(StructuralValidator validator, DimluProperties props) {
+        this(validator, props, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public NodeCompileGate(StructuralValidator validator, DimluProperties props,
+                           ObjectProvider<FlowTranslatePort> flowTranslator) {
         this.validator = validator;
+        this.flowTranslator = flowTranslator;
         DimluProperties.Compile c = props.getCompile();
         String base = c.getCompilerUrl().trim();
         if (base.endsWith("/")) base = base.substring(0, base.length() - 1);
         this.compileEndpoint = URI.create(base + "/internal/compile");
+        this.flowTranslateEndpoint = URI.create(base + "/internal/flows/translate");
         this.http = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(c.getConnectTimeoutMs()))
                 .followRedirects(HttpClient.Redirect.NEVER)
@@ -65,7 +85,7 @@ public class NodeCompileGate implements CompileGatePort {
         if (!issues.isEmpty()) throw BusinessException.validation(issues);
 
         // 步骤 2：POST /internal/compile（连接 1s / 读取 3s，无自动重试）
-        JsonNode response = callCompile(document);
+        JsonNode response = callCompile(compileEndpoint, document);
 
         JsonNode diagnostics = response.path("diagnostics");
         if (!diagnostics.isArray()) throw unavailable("response.diagnostics missing or not an array");
@@ -95,6 +115,24 @@ public class NodeCompileGate implements CompileGatePort {
             throw unavailable("response.compilerVersion not in whitelist");
         }
 
+        // 步骤 2b（C3）：含流程声明时翻译 + bpmnHash（翻译权威在 TS，Java 只消费哈希值）；
+        // 翻译诊断同样原样映射为 422（flow.* issue code 仍只有 TS 产地）。
+        Map<String, String> flowHashes = new LinkedHashMap<>();
+        if (document.has("extensions") && document.path("extensions").has(FLOWS_EXTENSION_KEY)) {
+            FlowTranslatePort translator = flowTranslator == null ? null : flowTranslator.getIfAvailable();
+            if (translator == null) throw unavailable("flow translator bean unavailable");
+            FlowTranslatePort.FlowTranslation translation = translator.translate(document);
+            if (!translation.diagnostics().isEmpty()) {
+                List<StructuralValidator.Issue> mapped = new ArrayList<>();
+                for (JsonNode d : translation.diagnostics()) {
+                    mapped.add(new StructuralValidator.Issue(
+                            textOrEmpty(d.path("path")), textOrEmpty(d.path("code")), textOrEmpty(d.path("message"))));
+                }
+                throw BusinessException.validation(mapped);
+            }
+            translation.flows().forEach(f -> flowHashes.put(f.flowId(), f.bpmnHash()));
+        }
+
         // 步骤 3：canonical/hash 全部 Java 唯一实现（P1 §6.3 能力缝红线）
         String canonical = CanonicalJson.canonical(document);
         String schemaHash = CanonicalJson.sha256Hex(canonical);
@@ -102,14 +140,14 @@ public class NodeCompileGate implements CompileGatePort {
         String diagnosticsDigest = CanonicalJson.sha256Hex(diagnosticsJson);
 
         return new CompileResult(irFormat, canonical, schemaHash, compilerVersion,
-                diagnosticsDigest, List.of(), diagnosticsJson);
+                diagnosticsDigest, List.of(), diagnosticsJson, flowHashes);
     }
 
     /** 编译调用：超时/连接失败/非 200 → 503 fail-closed（§6.2），单次尝试、无重试。 */
-    private JsonNode callCompile(JsonNode document) {
+    private JsonNode callCompile(URI endpoint, JsonNode document) {
         ObjectNode body = MAPPER.createObjectNode();
         body.set("document", document);
-        HttpRequest request = HttpRequest.newBuilder(compileEndpoint)
+        HttpRequest request = HttpRequest.newBuilder(endpoint)
                 .timeout(readTimeout)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofByteArray(bodyBytes(body)))

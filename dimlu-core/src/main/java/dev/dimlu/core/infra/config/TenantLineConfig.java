@@ -26,6 +26,11 @@ public class TenantLineConfig {
             "app", "draft", "revision", "release", "deployment_pointer", "idempotency_key",
             // P4-SPEC-DATA §2.3/§2.4：数据面两表纳入租户隔离（E09/E11），app_id 为第二隔离维度
             "data_rows", "data_connections");
+    // P4-SPEC-ORCHESTRATION §8.2 已知坑（api_keys 同源先例）：flow_webhooks 的 #34 入站
+    // 发生在租户上下文建立之前，纳入拦截器即入站全挂——不进 TENANT_TABLES，
+    // 查询/插入显式携带 tenant_id（E09）。flow_deployments 同规则（台账与 hook 同族平台表）。
+    // ACT_* 引擎表不在射程（引擎自管 schema，E17 显式偏差）——隔离由 FlowRunAccessService
+    // 单点强制注入 tenantId（AC-OR-12，P0 评审项）。
 
     @Bean
     public MybatisPlusInterceptor mybatisPlusInterceptor() {
