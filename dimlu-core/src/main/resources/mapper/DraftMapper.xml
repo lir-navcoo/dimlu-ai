@@ -17,15 +17,17 @@
         <result property="deletedAt" column="deleted_at"/>
     </resultMap>
 
-    <select id="selectByOwner" resultMap="draftMap">
+    <!-- P4-B5 共编解耦（P4-SPEC-RBAC §8.1）：读路径 app 键控（一 app 一共享草稿，
+         uq_draft_app 换绑后活跃行按 app 唯一）；user_id 语义 = created_by，不参与键控。 -->
+    <select id="selectByApp" resultMap="draftMap">
         SELECT id, tenant_id, app_id, user_id, version, document, document_hash, schema_version,
                created_at, updated_at, deleted_at
-        FROM draft WHERE app_id = #{appId} AND user_id = #{userId} AND deleted_at IS NULL
+        FROM draft WHERE app_id = #{appId} AND deleted_at IS NULL
     </select>
 
     <update id="casUpdate">
         UPDATE draft
         SET document = #{document}::jsonb, document_hash = #{documentHash}, version = version + 1, updated_at = now()
-        WHERE app_id = #{appId} AND user_id = #{userId} AND version = #{expectedVersion} AND deleted_at IS NULL
+        WHERE app_id = #{appId} AND version = #{expectedVersion} AND deleted_at IS NULL
     </update>
 </mapper>

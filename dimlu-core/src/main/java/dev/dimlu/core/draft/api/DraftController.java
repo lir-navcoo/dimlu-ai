@@ -19,21 +19,26 @@ import org.springframework.web.bind.annotation.RestController;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import dev.dimlu.core.common.api.ApiResponse;
+import dev.dimlu.core.common.rbac.RoleAuthorizer;
 import dev.dimlu.core.draft.application.DraftImportService;
 import dev.dimlu.core.draft.application.DraftService;
 import dev.dimlu.core.draft.domain.Draft;
 
-/** §4.2 #3/#4/#11。If-Match 与 body expectedVersion 取其一（draft 只用 If-Match）。 */
+/** §4.2 #3/#4/#11。If-Match 与 body expectedVersion 取其一（draft 只用 If-Match）。
+ * RBAC（P4-SPEC-RBAC §4.3）：#3/#11 draft:write、#4 draft:read，全部 app 域 effective role
+ * 判定（viewer 可读共享草稿，§8.1）。 */
 @RestController
 @RequestMapping("/api/v1/apps/{appId}/draft")
 public class DraftController {
 
     private final DraftService service;
     private final DraftImportService importService;
+    private final RoleAuthorizer authorizer;
 
-    public DraftController(DraftService service, DraftImportService importService) {
+    public DraftController(DraftService service, DraftImportService importService, RoleAuthorizer authorizer) {
         this.service = service;
         this.importService = importService;
+        this.authorizer = authorizer;
     }
 
     public record SaveDraftRequest(JsonNode schema) {}
@@ -44,6 +49,7 @@ public class DraftController {
             @PathVariable UUID appId,
             @RequestHeader(value = "If-Match", required = false) String ifMatch,
             @RequestBody SaveDraftRequest req) {
+        authorizer.require(RoleAuthorizer.PermissionPoint.DRAFT_WRITE, appId);
         long expectedVersion = service.parseIfMatch(ifMatch);
         DraftService.SaveResult result = service.save(appId, expectedVersion, req.schema());
         return ResponseEntity.ok()
@@ -55,6 +61,7 @@ public class DraftController {
 
     @GetMapping
     public ResponseEntity<ApiResponse<Object>> get(@PathVariable UUID appId) {
+        authorizer.require(RoleAuthorizer.PermissionPoint.DRAFT_READ, appId);
         Draft draft = service.get(appId);
         JsonNode schema;
         try {
@@ -74,11 +81,12 @@ public class DraftController {
             @PathVariable UUID appId,
             @RequestHeader("Idempotency-Key") String key,
             @RequestBody ImportDraftRequest req) {
+        authorizer.require(RoleAuthorizer.PermissionPoint.DRAFT_WRITE, appId);
         DraftImportService.ImportResult result;
         try {
             result = importService.importDraft(appId, key, req.schema(), req.localHash());
         } catch (org.springframework.dao.DuplicateKeyException dupe) {
-            // F-3b（QA P2-D）：真并发同 owner 首建撞 uq_draft_owner —— importService 事务已回滚，
+            // F-3b（QA P2-D）：真并发同 app 首建撞 uq_draft_app（P4-B5 换绑）—— importService 事务已回滚，
             // 此处按既有 409 三选一语义转译（P2-SPEC §5.4）；其他 PSQLException 不属于唯一约束，不在此吞。
             throw importService.concurrentCreateConflict(appId, req.localHash());
         }

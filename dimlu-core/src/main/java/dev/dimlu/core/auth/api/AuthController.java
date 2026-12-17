@@ -47,8 +47,10 @@ public class AuthController {
                         "accessToken", r.accessToken(),
                         "tokenType", "Bearer",
                         "expiresIn", JwtCodec.ACCESS_TTL_SECONDS,
+                        // P4-SPEC-RBAC §6.2 加法扩展：user.role（租户级，与 claim 同值；
+                        // 不含 membership 明细，AC-RBAC-29）
                         "user", Map.of("id", r.userId().toString(), "username", r.username(),
-                                "tenantId", r.tenantId().toString()))));
+                                "tenantId", r.tenantId().toString(), "role", r.role()))));
     }
 
     /** #17：200 {accessToken, tokenType, expiresIn:900} + 轮换 Set-Cookie（旧 token 即刻吊销）。 */
@@ -61,7 +63,9 @@ public class AuthController {
                 .body(ApiResponse.ok(Map.of(
                         "accessToken", r.accessToken(),
                         "tokenType", "Bearer",
-                        "expiresIn", JwtCodec.ACCESS_TTL_SECONDS)));
+                        "expiresIn", JwtCodec.ACCESS_TTL_SECONDS,
+                        // P4-SPEC-RBAC §6.2 加法扩展：以 users 行当前 role 重签并回传（AC-RBAC-09）
+                        "role", r.role())));
     }
 
     /** #18：200 幂等 + 过期化 Set-Cookie（Max-Age=0）；无 cookie 也返回 200。 */

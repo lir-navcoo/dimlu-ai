@@ -12,17 +12,20 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import dev.dimlu.core.common.api.ApiResponse;
+import dev.dimlu.core.common.rbac.RoleAuthorizer;
 import dev.dimlu.core.revision.application.RevisionService;
 
-/** §4.2 #5：POST /revisions。 */
+/** §4.2 #5：POST /revisions。RBAC：revision:create，app 域 effective role 判定（§4.3）。 */
 @RestController
 @RequestMapping("/api/v1/apps/{appId}/revisions")
 public class RevisionController {
 
     private final RevisionService service;
+    private final RoleAuthorizer authorizer;
 
-    public RevisionController(RevisionService service) {
+    public RevisionController(RevisionService service, RoleAuthorizer authorizer) {
         this.service = service;
+        this.authorizer = authorizer;
     }
 
     public record CreateRevisionRequest(long draftVersion) {}
@@ -30,6 +33,7 @@ public class RevisionController {
     @PostMapping
     public ResponseEntity<ApiResponse<Object>> create(@PathVariable UUID appId,
                                                         @RequestBody CreateRevisionRequest req) {
+        authorizer.require(RoleAuthorizer.PermissionPoint.REVISION_CREATE, appId);
         RevisionService.CreateResult result = service.create(appId, req.draftVersion());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(java.util.Map.of(
                 "revisionId", result.revisionId().toString(),

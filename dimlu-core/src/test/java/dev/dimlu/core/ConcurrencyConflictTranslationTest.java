@@ -34,7 +34,7 @@ import dev.dimlu.core.draft.domain.Draft;
 /**
  * F-3a/b（QA P2-D）回归：真并发唯一约束冲突不得漏成 500 INTERNAL_ERROR。
  * - F-3a：POST /apps 撞 uq_app_tenant_key -> 400 VALIDATION_FAILED duplicate（P2-SPEC §5.2 S1 编排器自愈采用）；
- * - F-3b：POST /draft/import 撞 uq_draft_owner -> 既有 409 三选一冲突语义（serverVersion/serverHash/localHash）；
+ * - F-3b：POST /draft/import 撞 uq_draft_app（P4-B5 换绑）-> 既有 409 三选一冲突语义（serverVersion/serverHash/localHash）；
  * - 非 Unique 违规的其他 DataAccessException 不转译、原样上抛（不误吞）。
  * Spring 仅对唯一约束（PG 23505）抛 DuplicateKeyException，故按异常类型判定即可精确转译。
  */
@@ -95,16 +95,16 @@ class ConcurrencyConflictTranslationTest {
         Draft winner = new Draft(UUID.randomUUID(), app.id(), user, 1L, schema.toString(),
                 CanonicalJson.sha256(schema), StructuralValidator.SCHEMA_VERSION, Instant.now());
         Fakes.FakeDrafts drafts = new Fakes.FakeDrafts() {
-            @Override public Draft insert(Draft d) { throw new DuplicateKeyException("uq_draft_owner"); }
-            @Override public Optional<Draft> findByOwner(UUID appId, UUID userId) {
+            @Override public Draft insert(Draft d) { throw new DuplicateKeyException("uq_draft_app"); }
+            @Override public Optional<Draft> findByApp(UUID appId) {
                 // 事务已回滚后的重读：并发胜者的草稿此刻可见
-                Optional<Draft> existing = super.findByOwner(appId, userId);
+                Optional<Draft> existing = super.findByApp(appId);
                 return existing.isPresent() ? existing : Optional.of(winner);
             }
         };
         DraftImportService importService = new DraftImportService(drafts, new Fakes.FakeIdem(),
                 new AppService(apps, new Fakes.FakePointers()), new StructuralValidator());
-        DraftController controller = new DraftController(mock(DraftService.class), importService);
+        DraftController controller = new DraftController(mock(DraftService.class), importService, Fakes.envRoleAuthorizer());
 
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> controller.importDraft(app.id(), "race-key-1",
@@ -129,7 +129,7 @@ class ConcurrencyConflictTranslationTest {
         };
         DraftImportService importService = new DraftImportService(drafts, new Fakes.FakeIdem(),
                 new AppService(apps, new Fakes.FakePointers()), new StructuralValidator());
-        DraftController controller = new DraftController(mock(DraftService.class), importService);
+        DraftController controller = new DraftController(mock(DraftService.class), importService, Fakes.envRoleAuthorizer());
 
         assertThrows(DataAccessResourceFailureException.class,
                 () -> controller.importDraft(app.id(), "race-key-2",
@@ -147,15 +147,15 @@ class ConcurrencyConflictTranslationTest {
         Draft winner = new Draft(UUID.randomUUID(), app.id(), user, 1L, schema.toString(),
                 CanonicalJson.sha256(schema), StructuralValidator.SCHEMA_VERSION, Instant.now());
         Fakes.FakeDrafts drafts = new Fakes.FakeDrafts() {
-            @Override public Draft insert(Draft d) { throw new DuplicateKeyException("uq_draft_owner"); }
-            @Override public Optional<Draft> findByOwner(UUID appId, UUID userId) {
-                Optional<Draft> existing = super.findByOwner(appId, userId);
+            @Override public Draft insert(Draft d) { throw new DuplicateKeyException("uq_draft_app"); }
+            @Override public Optional<Draft> findByApp(UUID appId) {
+                Optional<Draft> existing = super.findByApp(appId);
                 return existing.isPresent() ? existing : Optional.of(winner);
             }
         };
         DraftImportService importService = new DraftImportService(drafts, new Fakes.FakeIdem(),
                 new AppService(apps, new Fakes.FakePointers()), new StructuralValidator());
-        DraftController controller = new DraftController(mock(DraftService.class), importService);
+        DraftController controller = new DraftController(mock(DraftService.class), importService, Fakes.envRoleAuthorizer());
 
         // localHash 为 null：修复前 Map.of 直接 NPE -> 500
         BusinessException ex = assertThrows(BusinessException.class,

@@ -30,11 +30,14 @@ export function ProjectMenu({
   snapshot,
   onSaveRemoteDraft,
   remoteSaveBusy,
+  remoteSaveDisabled = false,
 }: {
   project: ProjectStorage;
   snapshot: ProjectStorageSnapshot;
   onSaveRemoteDraft?: () => Promise<void>;
   remoteSaveBusy?: boolean;
+  /** §9：viewer 只读（draft:write 不含 viewer）→ 服务端草稿写入入口禁用。 */
+  remoteSaveDisabled?: boolean;
 }) {
   const [confirmation, setConfirmation] = useState<'replace' | 'reset' | null>(null);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -95,7 +98,7 @@ export function ProjectMenu({
                 {onSaveRemoteDraft && (
                   <Menu.Item
                     className="ui-menu-item"
-                    disabled={snapshot.protected || remoteSaveBusy || !!snapshot.remote.conflict}
+                    disabled={snapshot.protected || remoteSaveBusy || !!snapshot.remote.conflict || remoteSaveDisabled}
                     onClick={() => void onSaveRemoteDraft()}
                   >
                     {remoteSaveBusy ? '正在保存服务端草稿…' : '保存到服务端草稿'}

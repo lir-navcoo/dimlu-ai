@@ -24,6 +24,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dimlu.core.apikey.api.ApiKeyController;
 import dev.dimlu.core.apikey.application.ApiKeyService;
 import dev.dimlu.core.apikey.domain.ApiKey;
+import dev.dimlu.core.Fakes;
 import dev.dimlu.core.common.api.GlobalExceptionHandler;
 import dev.dimlu.core.common.context.TenantContext;
 
@@ -46,7 +47,7 @@ class ApiKeyManagementApiTest {
     void setUp() {
         repository = new FakeApiKeyRepository();
         ApiKeyService service = new ApiKeyService(repository);
-        mvc = MockMvcBuilders.standaloneSetup(new ApiKeyController(service))
+        mvc = MockMvcBuilders.standaloneSetup(new ApiKeyController(service, Fakes.envRoleAuthorizer()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         TenantContext.set(TENANT, USER, "req-mgmt");
     }

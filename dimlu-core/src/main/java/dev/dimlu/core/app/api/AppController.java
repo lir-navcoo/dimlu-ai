@@ -25,19 +25,23 @@ import dev.dimlu.core.common.api.ApiResponse;
 import dev.dimlu.core.common.api.BusinessException;
 import dev.dimlu.core.common.api.ETag;
 import dev.dimlu.core.common.api.PageQuery;
+import dev.dimlu.core.common.rbac.RoleAuthorizer;
 
 /**
  * §4.2 #1/#2 + P2-SPEC §3.2 #12/#13/#14。契约字段固定，不单方改。
  * 乐观锁输入二取一：If-Match 头或 body.expectedVersion；同时出现且不一致 -> 400（AC-P2-07）。
+ * RBAC（P4-SPEC-RBAC §4.3）：#1/#12 租户级判定；#2/#13/#14 app 域 effective role 判定。
  */
 @RestController
 @RequestMapping("/api/v1/apps")
 public class AppController {
 
     private final AppService service;
+    private final RoleAuthorizer authorizer;
 
-    public AppController(AppService service) {
+    public AppController(AppService service, RoleAuthorizer authorizer) {
         this.service = service;
+        this.authorizer = authorizer;
     }
 
     public record CreateAppRequest(String appKey, String title) {}
@@ -45,6 +49,7 @@ public class AppController {
 
     @PostMapping
     public ResponseEntity<ApiResponse<Object>> create(@RequestBody CreateAppRequest req) {
+        authorizer.require(RoleAuthorizer.PermissionPoint.APP_MANAGE);
         App app = service.create(req.appKey(), req.title());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(Map.of(
                 "appId", app.id().toString(), "appKey", app.appKey(), "title", app.title(),
@@ -58,12 +63,14 @@ public class AppController {
             @RequestParam(required = false) String limit,
             @RequestParam(required = false) String appKey) {
         PageQuery pq = PageQuery.parse(page, limit);
+        authorizer.require(RoleAuthorizer.PermissionPoint.APP_READ); // #12 租户级：目录不受 membership 限制（§4.3）
         var result = service.list(appKey, pq.page(), pq.limit());
         return ApiResponse.ok(result);
     }
 
     @GetMapping("/{appId}")
     public ApiResponse<Object> get(@PathVariable UUID appId) {
+        authorizer.require(RoleAuthorizer.PermissionPoint.APP_READ, appId);
         App app = service.get(appId);
         return ApiResponse.ok(Map.of("appId", app.id().toString(), "appKey", app.appKey(),
                 "title", app.title(), "status", app.status(),
@@ -77,6 +84,7 @@ public class AppController {
             @RequestHeader(value = "If-Match", required = false) String ifMatch,
             @RequestBody RenameAppRequest req) {
         long expectedVersion = resolveExpectedVersion(ifMatch, req.expectedVersion());
+        authorizer.require(RoleAuthorizer.PermissionPoint.APP_MANAGE, appId);
         App app = service.rename(appId, req.title(), expectedVersion);
         return ResponseEntity.ok()
                 .header(HttpHeaders.ETAG, ETag.format(app.version()))
@@ -87,6 +95,7 @@ public class AppController {
     /** #14 目录删除：软删 app+pointer 同事务；重复删除第二次 404（AC-P2-10），无二次副作用。 */
     @DeleteMapping("/{appId}")
     public ApiResponse<Object> delete(@PathVariable UUID appId) {
+        authorizer.require(RoleAuthorizer.PermissionPoint.APP_MANAGE, appId);
         service.delete(appId);
         return ApiResponse.ok(Map.of("appId", appId.toString()));
     }

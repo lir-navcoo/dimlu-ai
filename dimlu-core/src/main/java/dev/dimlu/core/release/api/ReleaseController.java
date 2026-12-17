@@ -25,6 +25,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dimlu.core.common.api.ApiResponse;
 import dev.dimlu.core.common.api.PageQuery;
 import dev.dimlu.core.common.api.PageResult;
+import dev.dimlu.core.common.rbac.RoleAuthorizer;
 import dev.dimlu.core.pointer.port.PointerRepository;
 import dev.dimlu.core.release.application.ReleaseService;
 import dev.dimlu.core.release.domain.Release;
@@ -32,7 +33,8 @@ import dev.dimlu.core.release.domain.ReleaseListItem;
 import dev.dimlu.core.revision.domain.Revision;
 import dev.dimlu.core.revision.port.RevisionRepository;
 
-/** §4.2 #6/#7/#8 + P2-SPEC §3.2 #15（releases 分页列表）。 */
+/** §4.2 #6/#7/#8 + P2-SPEC §3.2 #15（releases 分页列表）。
+ * RBAC（P4-SPEC-RBAC §4.1 裁定值）：#6 release:publish 放宽 editor；#7/#8/#15 release:read 三值 Y。 */
 @RestController
 @RequestMapping("/api/v1/apps/{appId}/releases")
 public class ReleaseController {
@@ -40,12 +42,15 @@ public class ReleaseController {
     private final ReleaseService service;
     private final PointerRepository pointers;
     private final RevisionRepository revisions;
+    private final RoleAuthorizer authorizer;
     private final ObjectMapper mapper = new ObjectMapper();
 
-    public ReleaseController(ReleaseService service, PointerRepository pointers, RevisionRepository revisions) {
+    public ReleaseController(ReleaseService service, PointerRepository pointers,
+                             RevisionRepository revisions, RoleAuthorizer authorizer) {
         this.service = service;
         this.pointers = pointers;
         this.revisions = revisions;
+        this.authorizer = authorizer;
     }
 
     public record CreateReleaseRequest(UUID revisionId) {}
@@ -55,6 +60,7 @@ public class ReleaseController {
             @PathVariable UUID appId,
             @RequestHeader("Idempotency-Key") String key,
             @RequestBody CreateReleaseRequest req) {
+        authorizer.require(RoleAuthorizer.PermissionPoint.RELEASE_PUBLISH, appId);
         ReleaseService.CreateResult result = service.create(appId, key, req.revisionId());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(Map.of(
                 "releaseId", result.releaseId().toString(),
@@ -72,6 +78,7 @@ public class ReleaseController {
             @RequestParam(required = false) String page,
             @RequestParam(required = false) String limit) {
         PageQuery pq = PageQuery.parse(page, limit);
+        authorizer.require(RoleAuthorizer.PermissionPoint.RELEASE_READ, appId);
         PageResult<ReleaseListItem> result = service.listReleases(appId, pq.page(), pq.limit());
         UUID activeReleaseId = pointers.findByApp(appId).map(p -> p.releaseId()).orElse(null);
         List<Map<String, Object>> items = result.items().stream().map(item -> {
@@ -94,6 +101,7 @@ public class ReleaseController {
 
     @GetMapping("/{releaseNo}")
     public ApiResponse<Object> get(@PathVariable UUID appId, @PathVariable long releaseNo) {
+        authorizer.require(RoleAuthorizer.PermissionPoint.RELEASE_READ, appId);
         Release r = service.get(appId, releaseNo);
         boolean activated = pointers.findByApp(appId).map(p -> p.releaseId().equals(r.id())).orElse(false);
         long revisionNo = revisions.findById(r.revisionId()).map(Revision::revisionNo).orElse(0L);
@@ -112,6 +120,7 @@ public class ReleaseController {
 
     @GetMapping("/{releaseNo}/bundle")
     public ResponseEntity<ApiResponse<Object>> bundle(@PathVariable UUID appId, @PathVariable long releaseNo) {
+        authorizer.require(RoleAuthorizer.PermissionPoint.RELEASE_READ, appId);
         ReleaseService.BundleRead read = service.readBundle(appId, releaseNo);
         return ResponseEntity.ok()
                 .header("X-Bundle-Cache", read.cache())

@@ -23,6 +23,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import dev.dimlu.core.Fakes;
 import dev.dimlu.core.common.api.GlobalExceptionHandler;
 import dev.dimlu.core.common.config.AuthModeGuard;
 import dev.dimlu.core.common.config.DimluProperties;
@@ -72,10 +73,10 @@ class FlowWebhookApiTest {
         FlowRateLimiter limiter = new FlowRateLimiter(allowedRedis());
 
         manage = MockMvcBuilders.standaloneSetup(
-                        new FlowWebhookController(service, jwtGuard()))
+                        new FlowWebhookController(service, jwtGuard(), Fakes.envRoleAuthorizer()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         envManage = MockMvcBuilders.standaloneSetup(
-                        new FlowWebhookController(service, envGuard()))
+                        new FlowWebhookController(service, envGuard(), Fakes.envRoleAuthorizer()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         ingress = MockMvcBuilders.standaloneSetup(
                         new FlowWebhookIngressController(service, triggers, limiter, jwtGuard()))

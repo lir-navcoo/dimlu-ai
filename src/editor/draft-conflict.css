@@ -1,6 +1,18 @@
 .draft-conflict-dialog {
   --modal-width: 520px;
 }
+.co-edit-conflict-dialog > header p {
+  margin: 0;
+  font-size: var(--material-font-sm);
+  color: var(--material-text-muted);
+}
+.co-edit-yield-confirm {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--material-border-soft);
+  border-radius: var(--material-radius-md);
+  font-size: var(--material-font-sm);
+}
 .draft-conflict-dialog > header {
   display: grid;
   gap: 4px;

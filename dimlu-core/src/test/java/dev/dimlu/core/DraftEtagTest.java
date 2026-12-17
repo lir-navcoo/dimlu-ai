@@ -122,7 +122,7 @@ class DraftEtagTest {
     @Test
     void putAndGetEmitQuotedEtagHeader() throws Exception {
         DraftService real = new DraftService(drafts, appService, new StructuralValidator());
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new DraftController(real, mock(DraftImportService.class)))
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new DraftController(real, mock(DraftImportService.class), Fakes.envRoleAuthorizer()))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
         String body = "{\"schema\":" + mapper.writeValueAsString(fixture("page-one.json")) + "}";

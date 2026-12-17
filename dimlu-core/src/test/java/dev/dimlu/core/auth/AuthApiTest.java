@@ -85,9 +85,14 @@ class AuthApiTest {
     }
 
     private UUID seedUser(String username, String rawPassword) {
+        return seedUser(username, rawPassword, "admin");
+    }
+
+    /** P4-B5 RBAC：可指定租户级角色（默认 admin——存量用户全 admin 权限零减损语义）。 */
+    private UUID seedUser(String username, String rawPassword, String role) {
         UUID id = UUID.randomUUID();
         users.data.put(id, new AuthUser(id, TENANT, username, encoder.encode(rawPassword),
-                "active", 0, null));
+                "active", 0, null, role));
         return id;
     }
 
@@ -207,7 +212,7 @@ class AuthApiTest {
         UUID id = seedUser("ops.user", "right-password");
         AuthUser u = users.data.get(id);
         users.data.put(id, new AuthUser(u.id(), u.tenantId(), u.username(), u.passwordHash(),
-                "disabled", 0, null));
+                "disabled", 0, null, u.role()));
         mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content(LOGIN.formatted("ops.user", "right-password")))
                 .andExpect(status().isUnauthorized())

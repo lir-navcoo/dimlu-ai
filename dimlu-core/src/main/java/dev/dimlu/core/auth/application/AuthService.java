@@ -49,9 +49,10 @@ public class AuthService {
     /** 防时序均衡的哑哈希（用户不存在分支与密码错误分支耗时对齐）；惰性初始化，不入日志。 */
     private volatile String dummyHash;
 
-    public record LoginResult(UUID userId, UUID tenantId, String username, String accessToken, String refreshRaw) {}
+    public record LoginResult(UUID userId, UUID tenantId, String username, String role,
+                              String accessToken, String refreshRaw) {}
 
-    public record RefreshResult(String accessToken, String refreshRaw) {}
+    public record RefreshResult(String accessToken, String role, String refreshRaw) {}
 
     public AuthService(UserRepository users, RefreshTokenRepository refreshTokens,
                        RefreshRevocationService revocationService, PasswordEncoder passwordEncoder,
@@ -94,9 +95,11 @@ public class AuthService {
         users.resetFailures(user.id());
         String refreshRaw = TokenGenerator.newRefreshToken();
         insertRefreshRow(user.id(), refreshRaw, now);
-        String access = jwtCodec.issue(user.id(), user.tenantId(), now);
+        // role claim = users.role 租户级角色（P4-SPEC-RBAC §6.1：claim 只承载租户级，易变的
+        // membership 不进 token，每请求现查即时生效）
+        String access = jwtCodec.issue(user.id(), user.tenantId(), user.role(), now);
         log.info("login ok userId={} tenantId={}", user.id(), user.tenantId());
-        return new LoginResult(user.id(), user.tenantId(), user.username(), access, refreshRaw);
+        return new LoginResult(user.id(), user.tenantId(), user.username(), user.role(), access, refreshRaw);
     }
 
     /** #17 刷新：读 cookie -> 重用检测 -> 轮换 -> 新 access；多写同事务（E04）。 */
@@ -133,8 +136,9 @@ public class AuthService {
         }
         String newRaw = TokenGenerator.newRefreshToken();
         insertRefreshRow(user.id(), newRaw, now);
-        String access = jwtCodec.issue(user.id(), user.tenantId(), now);
-        return new RefreshResult(access, newRaw);
+        // refresh 以 users 行当前 role 重签（租户级变更 15 分钟内生效下界，AC-RBAC-09）
+        String access = jwtCodec.issue(user.id(), user.tenantId(), user.role(), now);
+        return new RefreshResult(access, user.role(), newRaw);
     }
 
     /** #18 登出：吊销 + 过期化 cookie；无 cookie 也幂等返回（AC-JWT-13）。 */

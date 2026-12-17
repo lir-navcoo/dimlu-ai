@@ -25,7 +25,11 @@ public class TenantLineConfig {
     private static final List<String> TENANT_TABLES = List.of(
             "app", "draft", "revision", "release", "deployment_pointer", "idempotency_key",
             // P4-SPEC-DATA §2.3/§2.4：数据面两表纳入租户隔离（E09/E11），app_id 为第二隔离维度
-            "data_rows", "data_connections");
+            "data_rows", "data_connections",
+            // P4-SPEC-RBAC §3.2/AC-RBAC-25：应用级 membership 纳入租户隔离（第一列 tenant_id、
+            // 复合唯一/复合外键以 tenant_id 打头，uq_membership_user_app/fk_membership_app）。
+            // app_membership_audit 不进本列表（对齐 C7 审计表豁免先例）：tenant_id 写入方显式携带。
+            "app_membership");
     // P4-SPEC-ORCHESTRATION §8.2 已知坑（api_keys 同源先例）：flow_webhooks 的 #34 入站
     // 发生在租户上下文建立之前，纳入拦截器即入站全挂——不进 TENANT_TABLES，
     // 查询/插入显式携带 tenant_id（E09）。flow_deployments 同规则（台账与 hook 同族平台表）。

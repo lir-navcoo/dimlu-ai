@@ -34,6 +34,33 @@ public final class Fakes {
 
     private Fakes() {}
 
+    // ---- RBAC 装配助剂（P4-SPEC-RBAC §5 测试面） ----
+
+    /** env 模式 RoleAuthorizer（直通）：standalone 控制器测试的行为与批次 4 逐字节一致。 */
+    public static dev.dimlu.core.common.rbac.RoleAuthorizer envRoleAuthorizer() {
+        dev.dimlu.core.common.config.DimluProperties props = new dev.dimlu.core.common.config.DimluProperties();
+        props.setTenantId(UUID.randomUUID());
+        props.setUserId(UUID.randomUUID());
+        props.getAuth().setMode("env");
+        return new dev.dimlu.core.common.rbac.RoleAuthorizer(
+                new dev.dimlu.core.common.config.AuthModeGuard(props), noMemberships());
+    }
+
+    /** jwt 模式 RoleAuthorizer：membership 点查走注入的 reader（RBAC 矩阵/单调取大测试用）。 */
+    public static dev.dimlu.core.common.rbac.RoleAuthorizer jwtRoleAuthorizer(
+            dev.dimlu.core.common.rbac.AppMembershipReader reader) {
+        dev.dimlu.core.common.config.DimluProperties props = new dev.dimlu.core.common.config.DimluProperties();
+        props.getAuth().setMode("jwt");
+        props.getAuth().setJwtSecret("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+        return new dev.dimlu.core.common.rbac.RoleAuthorizer(
+                new dev.dimlu.core.common.config.AuthModeGuard(props), reader);
+    }
+
+    /** 空 membership reader：任何 (tenant, app, user) 均无 app 级角色。 */
+    public static dev.dimlu.core.common.rbac.AppMembershipReader noMemberships() {
+        return (tenantId, appId, userId) -> Optional.empty();
+    }
+
     /** 读当前租户；无 context 返回 null（仅旧测试直构 App 的 legacy 路径使用）。 */
     static UUID currentTenantOrNull() {
         try {
@@ -120,18 +147,20 @@ public final class Fakes {
         }
     }
 
+    /** P4-B5 共编解耦（P4-SPEC-RBAC §8.1）：app 键控共享草稿；内存模拟与真实 SQL 同语义
+     * （TenantLine 注入 tenant_id 过滤——键内含当前租户，跨租户查询 miss = 404）。 */
     public static class FakeDrafts implements DraftRepository {
         public final Map<String, Draft> data = new ConcurrentHashMap<>();
-        private String k(UUID appId, UUID userId) { return appId + "|" + userId; }
-        @Override public Optional<Draft> findByOwner(UUID appId, UUID userId) {
-            return Optional.ofNullable(data.get(k(appId, userId)));
+        private String k(UUID appId) { return currentTenantOrNull() + "|" + appId; }
+        @Override public Optional<Draft> findByApp(UUID appId) {
+            return Optional.ofNullable(data.get(k(appId)));
         }
         @Override public Draft insert(Draft draft) {
-            data.put(k(draft.appId(), draft.userId()), draft);
+            data.put(k(draft.appId()), draft);
             return draft;
         }
-        @Override public boolean casUpdate(UUID appId, UUID userId, long expected, String json, String hash) {
-            String key = k(appId, userId);
+        @Override public boolean casUpdate(UUID appId, long expected, String json, String hash) {
+            String key = k(appId);
             Draft cur = data.get(key);
             if (cur == null || cur.version() != expected) return false;
             data.put(key, new Draft(cur.id(), cur.appId(), cur.userId(), cur.version() + 1,

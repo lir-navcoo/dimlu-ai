@@ -23,11 +23,13 @@ import org.springframework.web.bind.annotation.RestController;
 import dev.dimlu.core.common.api.ApiResponse;
 import dev.dimlu.core.common.api.BusinessException;
 import dev.dimlu.core.common.config.AuthModeGuard;
+import dev.dimlu.core.common.rbac.RoleAuthorizer;
 import dev.dimlu.core.flow.application.FlowWebhookService;
 
 /**
  * Webhook 管理（P4-SPEC-ORCHESTRATION §7.2 #31–33）：仅 jwt 用户态（env 404；key 态由
  * C7 开放面门 404）。secret 治理复用 C7 先例：明文只在创建/轮换响应出现一次（AC-OR-11）。
+ * RBAC（P4-SPEC-RBAC §4.3）：webhook:manage 收 admin（secret 治理，§4.2-3），app 域判定。
  */
 @RestController
 @RequestMapping("/api/v1/apps/{appId}/flow-webhooks")
@@ -35,10 +37,13 @@ public class FlowWebhookController {
 
     private final FlowWebhookService hooks;
     private final AuthModeGuard authModeGuard;
+    private final RoleAuthorizer authorizer;
 
-    public FlowWebhookController(FlowWebhookService hooks, AuthModeGuard authModeGuard) {
+    public FlowWebhookController(FlowWebhookService hooks, AuthModeGuard authModeGuard,
+                                 RoleAuthorizer authorizer) {
         this.hooks = hooks;
         this.authModeGuard = authModeGuard;
+        this.authorizer = authorizer;
     }
 
     public record CreateRequest(String flowId, String name) {}
@@ -49,6 +54,7 @@ public class FlowWebhookController {
                                     @RequestParam(required = false) String page,
                                     @RequestParam(required = false) String limit) {
         guard();
+        authorizer.require(RoleAuthorizer.PermissionPoint.WEBHOOK_MANAGE, appId);
         var pq = dev.dimlu.core.common.api.PageQuery.parse(page, limit);
         if (pq.limit() > 100) {
             throw BusinessException.badRequest(java.util.List.of(Map.of(
@@ -62,6 +68,7 @@ public class FlowWebhookController {
     public ResponseEntity<ApiResponse<Object>> create(@PathVariable UUID appId,
                                                       @RequestBody CreateRequest req) {
         guard();
+        authorizer.require(RoleAuthorizer.PermissionPoint.WEBHOOK_MANAGE, appId);
         if (req == null || req.flowId() == null || req.flowId().isBlank()) {
             throw BusinessException.badRequest(java.util.List.of(Map.of(
                     "path", "/flowId", "code", "invalid", "message", "flowId required")));
@@ -79,6 +86,7 @@ public class FlowWebhookController {
     @PostMapping("/{hookId}/rotate")
     public ApiResponse<Object> rotate(@PathVariable UUID appId, @PathVariable UUID hookId) {
         guard();
+        authorizer.require(RoleAuthorizer.PermissionPoint.WEBHOOK_MANAGE, appId);
         return ApiResponse.ok(hooks.rotate(appId, hookId));
     }
 
@@ -86,6 +94,7 @@ public class FlowWebhookController {
     @DeleteMapping("/{hookId}")
     public ApiResponse<Object> delete(@PathVariable UUID appId, @PathVariable UUID hookId) {
         guard();
+        authorizer.require(RoleAuthorizer.PermissionPoint.WEBHOOK_MANAGE, appId);
         return ApiResponse.ok(Map.of("id", hooks.delete(appId, hookId).toString()));
     }
 

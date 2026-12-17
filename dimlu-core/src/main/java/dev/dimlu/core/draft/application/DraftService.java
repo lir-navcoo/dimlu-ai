@@ -73,9 +73,11 @@ public class DraftService {
         }
         String hash = CanonicalJson.sha256(schema);
 
-        Optional<Draft> existing = repo.findByOwner(appId, TenantContext.userId());
+        Optional<Draft> existing = repo.findByApp(appId);
         if (existing.isEmpty()) {
-            // 首次写入：无锁；允许 expectedVersion=1（前端约定 v1）
+            // 首次写入：无锁；允许 expectedVersion=1（前端约定 v1）。
+            // user_id 语义 = created_by（P4-SPEC-RBAC §3.5）：仅记录创建者，不参与键控
+            //（P4-B5 共编解耦：一 app 一共享草稿，后续保存者可不同）。
             repo.insert(new Draft(UUID.randomUUID(), appId, TenantContext.userId(), 1L,
                     documentJson, hash, StructuralValidator.SCHEMA_VERSION, null));
             writeAuditRecorder.recordSuccess("draft", appId, 200);
@@ -85,17 +87,17 @@ public class DraftService {
         if (current.version() != expectedVersion) {
             throw BusinessException.conflict(Map.of("currentVersion", current.version()));
         }
-        if (!repo.casUpdate(appId, TenantContext.userId(), expectedVersion, documentJson, hash)) {
-            Draft fresh = repo.findByOwner(appId, TenantContext.userId()).orElseThrow(BusinessException::notFound);
+        if (!repo.casUpdate(appId, expectedVersion, documentJson, hash)) {
+            Draft fresh = repo.findByApp(appId).orElseThrow(BusinessException::notFound);
             throw BusinessException.conflict(Map.of("currentVersion", fresh.version()));
         }
         writeAuditRecorder.recordSuccess("draft", appId, 200);
         return new SaveResult(expectedVersion + 1, hash);
     }
 
-    /** 读取草稿；无草稿返回 404（AC-05）。 */
+    /** 读取草稿（app 键控共享草稿，任一角色可读——draft:read 三值 Y，§8.1）；无草稿返回 404（AC-05）。 */
     public Draft get(UUID appId) {
         appService.get(appId);
-        return repo.findByOwner(appId, TenantContext.userId()).orElseThrow(BusinessException::notFound);
+        return repo.findByApp(appId).orElseThrow(BusinessException::notFound);
     }
 }

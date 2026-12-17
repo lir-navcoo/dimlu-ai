@@ -17,10 +17,12 @@ import org.springframework.web.bind.annotation.RestController;
 import dev.dimlu.core.apikey.application.ApiKeyService;
 import dev.dimlu.core.common.api.ApiResponse;
 import dev.dimlu.core.common.api.PageQuery;
+import dev.dimlu.core.common.rbac.RoleAuthorizer;
 
 /**
  * 凭据管理端点（P4-SPEC §4.2 #19-21，契约字段固定）：全部仅 Bearer JWT 用户态可调
  * （key 不能造 key——key 态由 ApiKeyOpenApiGate 404 隐藏，AC-OA-02）。
+ * RBAC（P4-SPEC-RBAC §4.3）：apikey:manage 租户级判定（无 appId）。
  * #19 响应体携带 key 明文仅此一次；#20 不含 key/hash；#21 吊销即刻生效。
  */
 @RestController
@@ -28,9 +30,11 @@ import dev.dimlu.core.common.api.PageQuery;
 public class ApiKeyController {
 
     private final ApiKeyService service;
+    private final RoleAuthorizer authorizer;
 
-    public ApiKeyController(ApiKeyService service) {
+    public ApiKeyController(ApiKeyService service, RoleAuthorizer authorizer) {
         this.service = service;
+        this.authorizer = authorizer;
     }
 
     public record CreateApiKeyRequest(String name) {}
@@ -38,6 +42,7 @@ public class ApiKeyController {
     /** #19：201 {id, name, key, keyPrefix, createdAt}——key 明文仅此一次返回（AC-OA-03）。 */
     @PostMapping
     public ResponseEntity<ApiResponse<Object>> create(@RequestBody CreateApiKeyRequest req) {
+        authorizer.require(RoleAuthorizer.PermissionPoint.APIKEY_MANAGE);
         ApiKeyService.CreatedKey created = service.create(req.name());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(Map.of(
                 "id", created.id().toString(), "name", created.name(),
@@ -51,6 +56,7 @@ public class ApiKeyController {
             @RequestParam(required = false) String page,
             @RequestParam(required = false) String limit) {
         PageQuery pq = PageQuery.parse(page, limit);
+        authorizer.require(RoleAuthorizer.PermissionPoint.APIKEY_MANAGE);
         var result = service.list(pq.page(), pq.limit());
         return ApiResponse.ok(result);
     }
@@ -58,6 +64,7 @@ public class ApiKeyController {
     /** #21：200 {id}；重复吊销/跨租户/不存在统一 404（AC-OA-04）。 */
     @DeleteMapping("/{id}")
     public ApiResponse<Object> revoke(@PathVariable UUID id) {
+        authorizer.require(RoleAuthorizer.PermissionPoint.APIKEY_MANAGE);
         return ApiResponse.ok(Map.of("id", service.revoke(id).toString()));
     }
 }

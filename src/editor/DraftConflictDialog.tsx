@@ -4,6 +4,7 @@ import { AlertTriangle, Plus, Server, Upload } from 'lucide-react';
 import { Button } from '../ui/primitives';
 import type { ProjectStorage } from '../../packages/editor/project-storage';
 import type { ConflictChoice, DraftConflictState } from '../../packages/editor/draft-remote';
+import { CoEditConflictDialog, type CoEditConflictChoice } from './CoEditConflictDialog';
 import './draft-conflict.css';
 
 /** 冲突三选一（P1-SPEC §8.1）：绝不自动覆盖，由用户显式决定。 */
@@ -128,6 +129,9 @@ export function DraftRemoteDialogs({
   );
   const remote = snapshot.remote;
   const conflict = remote.status === 'conflict' ? remote.conflict : null;
+  // 共编 PUT 的 409（§8.3，origin='save'）→ 二选一弹层；引导/导入的 409 → 既有三选一弹层。
+  const coEditConflict = conflict?.origin === 'save' ? conflict : null;
+  const importConflict = conflict && conflict.origin !== 'save' ? conflict : null;
   const importPending = remote.status === 'import-pending';
 
   // 冲突/导入提示出现时把焦点交给弹窗首个按钮，键盘可直接操作（可访问性底线）。
@@ -149,9 +153,20 @@ export function DraftRemoteDialogs({
     void project.resolveRemoteConflict(choice);
   };
 
+  // 二选一（§8.3）：覆盖 = 以 currentVersion 重发本地内容（显式覆盖自负其责）；
+  // 让步 = 丢弃本地编辑、加载服务端最新（弹层内已含丢弃确认）。
+  const chooseCoEdit = (choice: CoEditConflictChoice) => {
+    void project.resolveRemoteConflict(choice === 'overwrite' ? 'use-local' : 'keep-server');
+  };
+
   return (
     <>
-      <DraftConflictDialog open={!!conflict} conflict={conflict} onChoice={choose} />
+      <CoEditConflictDialog
+        open={!!coEditConflict}
+        currentVersion={coEditConflict?.currentVersion ?? coEditConflict?.serverVersion}
+        onChoice={chooseCoEdit}
+      />
+      <DraftConflictDialog open={!!importConflict} conflict={importConflict} onChoice={choose} />
       <LocalImportDialog
         open={importPending}
         onConfirm={() => {

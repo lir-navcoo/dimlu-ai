@@ -37,11 +37,26 @@ CREATE INDEX        IF NOT EXISTS idx_app_tenant        ON app (tenant_id, creat
 --   回滚（仅本地/测试）：ALTER TABLE app DROP COLUMN IF EXISTS version;
 --   同步：本文件 app 表定义已含 version 列与 ck_app_version CHECK（建表语句与存量库一致）。
 
--- 2) draft 工作副本（一人一 app 一份；不是状态机状态）
+-- 2) draft 工作副本（P4-B5 共编解耦：一 app 一共享草稿；user_id 语义 = created_by）
+-- P4-B5 RBAC Expand 登记（P4-SPEC-RBAC §3.5/§8.1/§8.5，2026-12-16 锁定版；手工 DDL + 惯例，无迁移工具）：
+--   执行序：备份 → 本登记 DDL → db/p4-b5-rbac-expand.sql（草稿合并迁移）→ 校验 → 重启（§12.1）。
+--   索引换绑：DROP INDEX IF EXISTS uq_draft_owner;
+--             CREATE UNIQUE INDEX IF NOT EXISTS uq_draft_app
+--               ON draft (tenant_id, app_id) WHERE deleted_at IS NULL;
+--   合并迁移（破坏性，用户知情项 §17-4）：每 (tenant, app) 保留 updated_at 最新的活跃草稿
+--     为共享稿（survivor），其余活跃草稿 deleted_at = now() 软删（内容可恢复：行保留，
+--     重加 = 清 deleted_at）；survivor 的 version/document_hash 逐字节不变（AC-RBAC-21）。
+--   user_id 语义重注解：列名不改、零 DDL 列变更，语义改为 created_by（草稿创建者），
+--     不再参与任何读写键控；DO 注释与本文件注释同步。
+--   回滚（仅本地/测试）：DROP INDEX uq_draft_app; 恢复 = 清 deleted_at + 换回旧索引：
+--     CREATE UNIQUE INDEX uq_draft_owner ON draft (tenant_id, app_id, user_id) WHERE deleted_at IS NULL;
+--   校验：SELECT tenant_id, app_id, count(*) FROM draft WHERE deleted_at IS NULL
+--         GROUP BY tenant_id, app_id 无 >1 行。
 CREATE TABLE IF NOT EXISTS draft (
     id             uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id      uuid        NOT NULL,
     app_id         uuid        NOT NULL,
+    -- P4-B5 重注解（P4-SPEC-RBAC §3.5）：created_by（草稿创建者），不参与读写键控
     user_id        uuid        NOT NULL,
     version        bigint      NOT NULL DEFAULT 1,
     document       jsonb       NOT NULL,
@@ -53,7 +68,7 @@ CREATE TABLE IF NOT EXISTS draft (
     CONSTRAINT ck_draft_version CHECK (version > 0),
     CONSTRAINT fk_draft_app FOREIGN KEY (tenant_id, app_id) REFERENCES app (tenant_id, id)
 );
-CREATE UNIQUE INDEX IF NOT EXISTS uq_draft_owner      ON draft (tenant_id, app_id, user_id) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_draft_app        ON draft (tenant_id, app_id) WHERE deleted_at IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_draft_tenant_id  ON draft (tenant_id, id);
 CREATE INDEX        IF NOT EXISTS idx_draft_app       ON draft (tenant_id, app_id);
 
@@ -158,7 +173,7 @@ CREATE TABLE IF NOT EXISTS idempotency_key (
 );
 CREATE INDEX IF NOT EXISTS idx_idem_expiry ON idempotency_key (expires_at);
 
--- 7) users 用户实体（P2-SPEC-JWT §3.1，Expand 2026-12-13）
+-- 7) users 用户实体（P2-SPEC-JWT §3.1，Expand 2026-12-13；P4-B5 增 role 列）
 -- 存量库变更登记（P2-SPEC-JWT §3.4，沿用 P1 §8.3 手工 DDL + 惯例，无迁移工具）：
 --   备份 → 下列 CREATE TABLE/INDEX（幂等）→ 校验：
 --     既有 6 表行数不变；\dt 多出 users/refresh_tokens。
@@ -167,19 +182,29 @@ CREATE INDEX IF NOT EXISTS idx_idem_expiry ON idempotency_key (expires_at);
 --   登录发生在租户上下文建立前，加入即登录路径全挂；AC-JWT-20）。
 --    不进 TenantLineConfig.TENANT_TABLES（§3.5 坑 1：登录发生在租户上下文建立前）；
 --    username 全局唯一不含 tenant_id（§3.3）；password_hash = bcrypt cost 12（永不记日志）。
+-- P4-B5 RBAC Expand 登记（P4-SPEC-RBAC §3.1/§3.3，2026-12-16 锁定版）：
+--   ALTER TABLE users ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'admin';
+--   ALTER TABLE users DROP CONSTRAINT IF EXISTS ck_users_role;
+--   ALTER TABLE users ADD CONSTRAINT ck_users_role CHECK (role IN ('admin','editor','viewer'));
+--   校验：SELECT DISTINCT role FROM users = {'admin'}（存量行全经 DEFAULT 承接）；既有行数不变。
+--   DEFAULT 'admin' = 迁移工件定性（存量用户全 admin，权限零减损，§7.3）；新用户经 seed 模板显式给 role。
+--   回滚（仅本地/测试）：DROP CONSTRAINT ck_users_role; ALTER TABLE users DROP COLUMN IF EXISTS role;
 CREATE TABLE IF NOT EXISTS users (
     id              uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id       uuid        NOT NULL,
     username        text        NOT NULL,
     password_hash   text        NOT NULL,
     status          text        NOT NULL DEFAULT 'active',
+    -- P4-SPEC-RBAC §3.1：租户级角色（下限保证，§3.4）；DEFAULT 仅承接存量行（迁移工件）
+    role            text        NOT NULL DEFAULT 'admin',
     failed_attempts int         NOT NULL DEFAULT 0,
     locked_until    timestamptz NULL,
     created_at      timestamptz NOT NULL DEFAULT now(),
     updated_at      timestamptz NOT NULL DEFAULT now(),
     deleted_at      timestamptz NULL,
     CONSTRAINT ck_users_username CHECK (username ~ '^[a-z0-9][a-z0-9_.-]{0,31}$'),
-    CONSTRAINT ck_users_status   CHECK (status IN ('active', 'disabled'))
+    CONSTRAINT ck_users_status   CHECK (status IN ('active', 'disabled')),
+    CONSTRAINT ck_users_role     CHECK (role IN ('admin', 'editor', 'viewer'))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_users_username ON users (username) WHERE deleted_at IS NULL;
 CREATE INDEX        IF NOT EXISTS idx_users_tenant  ON users (tenant_id);
@@ -342,3 +367,53 @@ CREATE INDEX IF NOT EXISTS idx_flow_dep_scope ON flow_deployments (tenant_id, ap
 --   （E17 显式偏差登记）：隔离契约 = 全部引擎读写经 FlowRunAccessService 单点强制注入
 --   tenantId（AC-OR-12 P0 评审项）。
 --   回滚：移除 starter 装配 + 引擎表留存（不清不删，回滚不丢历史，§9）。
+
+-- 16) app_membership 应用级成员角色表（P4-SPEC-RBAC §3.2，Expand 2026-12-16 锁定版）
+-- 存量库变更登记（§3.3，沿用手工 DDL + 惯例，无迁移工具）：
+--   备份 → 下列 CREATE TABLE/INDEX（幂等）→ 校验：既有表行数不变；\dt 多出 app_membership；新表零行。
+--   回滚（仅本地/测试）：DROP TABLE app_membership;（新表零存量，无业务数据损失）
+--   app_membership 纳入 TenantLineConfig.TENANT_TABLES（AC-RBAC-25）：第一列 tenant_id、
+--   复合唯一索引/复合外键以 tenant_id 打头——与全部业务表同款 E09 纪律，不另起授权模型。
+--   软删除 deleted_at 语义：摘除 membership = 置 deleted_at（保留审计痕迹）；唯一索引带
+--   WHERE deleted_at IS NULL 允许重加（复活 = PUT 同 userId，deleted_at 置 NULL + role 更新，§6.5）。
+--   无种子脚本（终签版裁定）：分配全走 #35-37 管理端点（§3.6）；查询路径 = RoleAuthorizer 单点（§5.1）。
+CREATE TABLE IF NOT EXISTS app_membership (
+    id           uuid        NOT NULL PRIMARY KEY,
+    tenant_id    uuid        NOT NULL,
+    app_id       uuid        NOT NULL,
+    user_id      uuid        NOT NULL,
+    role         text        NOT NULL,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    updated_at   timestamptz NOT NULL DEFAULT now(),
+    deleted_at   timestamptz NULL,
+    CONSTRAINT ck_membership_role CHECK (role IN ('admin','editor','viewer')),
+    CONSTRAINT uq_membership_user_app UNIQUE (tenant_id, app_id, user_id),
+    CONSTRAINT uq_membership_tenant_id UNIQUE (tenant_id, id),
+    CONSTRAINT fk_membership_app FOREIGN KEY (tenant_id, app_id) REFERENCES app (tenant_id, id),
+    CONSTRAINT fk_membership_user FOREIGN KEY (user_id) REFERENCES users (id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_membership_user_app_active
+    ON app_membership (tenant_id, app_id, user_id) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_membership_user ON app_membership (tenant_id, user_id);
+
+-- 17) app_membership_audit membership 变更审计表（P4-SPEC-RBAC §3.7，Expand 2026-12-16 锁定版）
+-- 审计纪律（逐字复用 C7 api_write_audit 先例）：同事务落库（含被拒操作 403/404）；不含请求体；
+-- 只增不改不删（无 UPDATE/DELETE 代码路径）；requestId 与信封贯穿（E16 同源）。
+-- 不进 TenantLineConfig.TENANT_TABLES：tenant_id 由写入方显式携带（对齐 C7 审计表同款豁免，E09）。
+-- 存量库变更登记（§3.3）：备份 → 下列 CREATE TABLE/INDEX（幂等）→ 校验：新表零行。
+-- 回滚（仅本地/测试）：DROP TABLE app_membership_audit;
+CREATE TABLE IF NOT EXISTS app_membership_audit (
+    id             bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tenant_id      uuid        NOT NULL,
+    operator_id    uuid        NOT NULL,   -- 操作者 users.id（JWT sub）
+    target_user_id uuid        NOT NULL,   -- 被操作的成员 users.id
+    app_id         uuid        NOT NULL,
+    action         varchar(16) NOT NULL,   -- upsert | remove
+    old_role       text        NULL,       -- 变更前角色；新授权为 NULL
+    new_role       text        NULL,       -- upsert 后角色；remove 为 NULL（diff 列，审计核心价值）
+    request_id     varchar(64) NOT NULL,
+    status_code    int         NOT NULL,   -- 2xx 成功；403/404 被拒操作也记
+    created_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_mem_audit_tenant_time ON app_membership_audit (tenant_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_mem_audit_target ON app_membership_audit (tenant_id, target_user_id, created_at);

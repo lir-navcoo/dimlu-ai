@@ -26,7 +26,8 @@ import dev.dimlu.core.common.config.AuthModeGuard;
 
 /**
  * access JWT 编解码（P2-SPEC-JWT §5.1）：HS256、无 kid 环（§8.3）、TTL 900s。
- * 验证顺序固定：签名 -> exp -> iss -> aud -> sub/tid 形状（UUID）-> 全过才返回 claims；
+ * 验证顺序固定：签名 -> exp -> iss -> aud -> sub/tid 形状（UUID）-> role claim 存在且 ∈ 三值
+ * （P4-SPEC-RBAC §6.1 第六步：缺 role 的旧 token = 无效 token，不降级）-> 全过才返回 claims；
  * 任一步失败 401 对应 reason，不重试、不降级放行（§5.1）。Bean 由 AuthBeansConfig 装配。
  */
 public final class JwtCodec {
@@ -35,12 +36,16 @@ public final class JwtCodec {
     public static final String AUDIENCE = "dimlu-api";
     public static final long ACCESS_TTL_SECONDS = 900;
 
+    /** 租户级角色三值封闭（P4-SPEC-RBAC §6.1 claim 校验唯一来源；wire 值小写）。 */
+    public static final java.util.Set<String> ROLE_CLAIM_VALUES =
+            java.util.Set.of("admin", "editor", "viewer");
+
     private final JWSSigner signer;
     private final JWSVerifier verifier;
     private final boolean available;
 
-    /** 验证通过后的 claims 形状：sub/tid 仅此来源可信（§7.1，请求中任何租户字段被忽略）。 */
-    public record VerifiedClaims(UUID sub, UUID tid) {}
+    /** 验证通过后的 claims 形状：sub/tid/role 仅此来源可信（§7.1，请求中任何租户/角色字段被忽略）。 */
+    public record VerifiedClaims(UUID sub, UUID tid, String role) {}
 
     public JwtCodec(AuthModeGuard guard) {
         String secret = guard.jwtSecret();
@@ -61,11 +66,16 @@ public final class JwtCodec {
         }
     }
 
-    public String issue(UUID sub, UUID tid, Instant now) {
+    /** 签发 access token：role = users.role 租户级角色（P4-SPEC-RBAC §6.1，claim 只承载租户级）。 */
+    public String issue(UUID sub, UUID tid, String role, Instant now) {
         requireAvailable();
+        if (role == null || !ROLE_CLAIM_VALUES.contains(role)) {
+            throw new IllegalStateException("refusing to issue token without valid tenant role claim");
+        }
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .subject(sub.toString())
                 .claim("tid", tid.toString())
+                .claim("role", role)
                 .issuer(ISSUER)
                 .audience(AUDIENCE)
                 .issueTime(Date.from(now))
@@ -117,7 +127,13 @@ public final class JwtCodec {
         }
         UUID sub = parseUuidClaim(claims.getSubject());
         UUID tid = parseUuidClaim(claims.getClaim("tid"));
-        return new VerifiedClaims(sub, tid);
+        // 验证顺序第六步（P4-SPEC-RBAC §6.1）：role claim 存在且 ∈ 三值，否则 401 invalid_token；
+        // 缺 role 的旧 token = 无效 token，不降级为 viewer（签名有效但语义不全不许进系统）。
+        Object rawRole = claims.getClaim("role");
+        if (!(rawRole instanceof String role) || !ROLE_CLAIM_VALUES.contains(role)) {
+            throw new UnauthenticatedException(UnauthenticatedReason.INVALID_TOKEN);
+        }
+        return new VerifiedClaims(sub, tid, role);
     }
 
     /** env 模式（无 JWT 密钥）登录/刷新不可签发：诚实返回 500 而非伪造凭证。 */

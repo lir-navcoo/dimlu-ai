@@ -209,7 +209,7 @@ class AuthRevocationTxTest {
     void reuseRevocationSurvivesOuterRollbackAndRevokesAllActiveRows() {
         UUID userId = UUID.randomUUID();
         Cfg.USERS.data.put(userId, new AuthUser(userId, UUID.randomUUID(), "ops.user",
-                new BCryptPasswordEncoder(4).encode("right-password"), "active", 0, null));
+                new BCryptPasswordEncoder(4).encode("right-password"), "active", 0, null, "admin"));
 
         AuthService.LoginResult login = authService.login("ops.user", "right-password");
         // 第二台设备的并行活跃 token

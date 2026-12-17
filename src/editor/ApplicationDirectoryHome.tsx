@@ -6,6 +6,7 @@ import type { ApplicationDirectoryEntry } from '../../packages/editor/applicatio
 import { Button } from '../ui/primitives';
 import { BrandLogo } from '../ui/BrandLogo';
 import { DirectoryMigrationNotice } from './DirectoryMigrationNotice';
+import { useViewerReadOnly } from '../ui/permissions';
 import './page-management.css';
 
 export function ApplicationDirectoryHome({
@@ -25,6 +26,9 @@ export function ApplicationDirectoryHome({
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<ApplicationDirectoryEntry | null>(null);
   const [replacementAppId, setReplacementAppId] = useState('');
+  // §9：viewer 目录「无管理入口」——新建/复制/删除禁用（禁用态优先于隐藏，可发现性）；
+  // 打开/继续搭建（app:read）任何角色可用。可见性不是安全边界，服务端 403 强制。
+  const viewerReadOnly = useViewerReadOnly();
   const open = (application: ApplicationDirectoryEntry) => {
     try {
       onSelect(application.key);
@@ -72,7 +76,7 @@ export function ApplicationDirectoryHome({
           <h1>我的应用</h1>
           <p>选择一个应用开始搭建；每个应用拥有独立页面、逻辑定义与本地项目存储。</p>
         </div>
-        <Button variant="primary" onClick={create}>
+        <Button variant="primary" onClick={create} disabled={viewerReadOnly}>
           <Plus size={15} />
           新建空白应用
         </Button>
@@ -106,12 +110,12 @@ export function ApplicationDirectoryHome({
               >
                 {application.active ? '继续搭建' : '打开应用'}
               </Button>
-              <Button variant="ghost" onClick={() => duplicate(application)}>
+              <Button variant="ghost" disabled={viewerReadOnly} onClick={() => duplicate(application)}>
                 复制
               </Button>
               <Button
                 variant="danger"
-                disabled={applications.length === 1}
+                disabled={viewerReadOnly || applications.length === 1}
                 onClick={() => {
                   setReplacementAppId(
                     applications.find((item) => item.key !== application.key)?.key ?? '',

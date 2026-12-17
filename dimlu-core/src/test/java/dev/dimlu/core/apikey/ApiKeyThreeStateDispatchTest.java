@@ -141,7 +141,7 @@ class ApiKeyThreeStateDispatchTest {
 
     @Test
     void jwtModeBearerAndApiKeyTogetherReturn400() throws IOException {
-        String bearer = "Bearer " + new JwtCodec(guardForJwt()).issue(USER, TENANT, Instant.now());
+        String bearer = "Bearer " + new JwtCodec(guardForJwt()).issue(USER, TENANT, "admin", Instant.now());
         MockHttpServletResponse response = dispatch(jwtInterceptor, "GET", "/api/v1/apps",
                 validKey, bearer);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -153,7 +153,7 @@ class ApiKeyThreeStateDispatchTest {
     @Test
     void envModeWithApiKeyReturns401NotAllowedEvenWithBearer() throws IOException {
         // AC-OA-06：env 模式开放面关闭；同现 Bearer 也拒绝（key 存在即 401，实现注记 N-3）
-        String bearer = "Bearer " + new JwtCodec(guardForJwt()).issue(USER, TENANT, Instant.now());
+        String bearer = "Bearer " + new JwtCodec(guardForJwt()).issue(USER, TENANT, "admin", Instant.now());
         MockHttpServletResponse alone = dispatch(envInterceptor, "GET", "/api/v1/apps", validKey, null);
         MockHttpServletResponse withBearer = dispatch(envInterceptor, "GET", "/api/v1/apps",
                 validKey, bearer);

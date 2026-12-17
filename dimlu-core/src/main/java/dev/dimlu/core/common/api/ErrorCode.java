@@ -5,6 +5,10 @@ public enum ErrorCode {
 
     VALIDATION_FAILED(400, "请求或 schema 不合法"),
     UNAUTHENTICATED(401, "未认证"),
+    // P4-SPEC-RBAC §6.3（契约锁定版）：已认证用户态请求但 effective role 不含所需权限点（含
+    // membership 不足）；data={permission}，不含角色名/membership 状态；与 404 精确二分
+    // （跨租户仍 404 防探测，租户内不足才 403）。
+    FORBIDDEN(403, "当前角色无此操作权限"),
     NOT_FOUND(404, "资源不存在或不属于当前租户"),
     REVISION_CONFLICT(409, "版本冲突或幂等键重放体不同"),
     STORAGE_UNSUPPORTED(503, "对象存储必需操作不可用"),

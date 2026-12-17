@@ -24,6 +24,7 @@ import dev.dimlu.core.common.api.ApiResponse;
 import dev.dimlu.core.common.api.BusinessException;
 import dev.dimlu.core.common.api.ETag;
 import dev.dimlu.core.common.config.AuthModeGuard;
+import dev.dimlu.core.common.rbac.RoleAuthorizer;
 import dev.dimlu.core.data.application.DataRowService;
 import dev.dimlu.core.data.application.DataRowService.RowView;
 
@@ -32,6 +33,8 @@ import dev.dimlu.core.data.application.DataRowService.RowView;
 /**
  * 自建业务数据行 CRUD（P4-SPEC-DATA §4.2 #22-26）：URL 含 appId（第二隔离维度），
  * 仅 jwt 用户态可用（env 模式数据面不可用 -> 404；key 态由 C7 开放面门 404，AC-DA-12）。
+ * RBAC（P4-SPEC-RBAC §4.3）：#22/#25/#26 data:write、#23/#24 data:read，app 域判定
+ * （env 404 guard 先行，行为逐字节不变 AC-RBAC-11）。
  */
 @RestController
 @RequestMapping("/api/v1/apps/{appId}/data")
@@ -39,10 +42,12 @@ public class DataRowController {
 
     private final DataRowService service;
     private final AuthModeGuard authModeGuard;
+    private final RoleAuthorizer authorizer;
 
-    public DataRowController(DataRowService service, AuthModeGuard authModeGuard) {
+    public DataRowController(DataRowService service, AuthModeGuard authModeGuard, RoleAuthorizer authorizer) {
         this.service = service;
         this.authModeGuard = authModeGuard;
+        this.authorizer = authorizer;
     }
 
     public record WriteRequest(JsonNode data) {}
@@ -51,6 +56,7 @@ public class DataRowController {
     public ResponseEntity<ApiResponse<Object>> create(@PathVariable UUID appId, @PathVariable String modelId,
                                                        @RequestBody WriteRequest req) {
         guard();
+        authorizer.require(RoleAuthorizer.PermissionPoint.DATA_WRITE, appId);
         var row = service.create(appId, modelId, req.data());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(Map.of(
                 "id", row.id().toString(), "version", row.version(), "createdAt", row.createdAt().toString())));
@@ -63,6 +69,7 @@ public class DataRowController {
                                     @RequestParam(required = false) List<String> filter,
                                     @RequestParam(required = false) String sort) {
         guard();
+        authorizer.require(RoleAuthorizer.PermissionPoint.DATA_READ, appId);
         return ApiResponse.ok(service.list(appId, modelId, page, limit, filter, sort));
     }
 
@@ -70,6 +77,7 @@ public class DataRowController {
     public ResponseEntity<ApiResponse<Object>> get(@PathVariable UUID appId, @PathVariable String modelId,
                                                     @PathVariable UUID rowId) {
         guard();
+        authorizer.require(RoleAuthorizer.PermissionPoint.DATA_READ, appId);
         RowView row = service.get(appId, modelId, rowId);
         return ResponseEntity.ok().header(HttpHeaders.ETAG, ETag.format(row.version()))
                 .body(ApiResponse.ok(view(row)));
@@ -81,6 +89,7 @@ public class DataRowController {
             @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
             @RequestBody WriteRequest req) {
         guard();
+        authorizer.require(RoleAuthorizer.PermissionPoint.DATA_WRITE, appId);
         RowView updated = service.patch(appId, modelId, rowId, ifMatch, req.data());
         return ResponseEntity.ok().header(HttpHeaders.ETAG, ETag.format(updated.version()))
                 .body(ApiResponse.ok(Map.of("id", updated.id().toString(), "version", updated.version(),
@@ -91,6 +100,7 @@ public class DataRowController {
     public ApiResponse<Object> delete(@PathVariable UUID appId, @PathVariable String modelId,
                                       @PathVariable UUID rowId) {
         guard();
+        authorizer.require(RoleAuthorizer.PermissionPoint.DATA_WRITE, appId);
         return ApiResponse.ok(Map.of("id", service.delete(appId, modelId, rowId).toString()));
     }
 

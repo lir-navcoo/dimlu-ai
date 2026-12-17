@@ -21,7 +21,8 @@ import dev.dimlu.core.auth.application.JwtCodec;
 import dev.dimlu.core.common.api.UnauthenticatedException;
 import dev.dimlu.core.common.api.UnauthenticatedReason;
 
-/** access JWT 验证矩阵（P2-SPEC-JWT §5.1 验证顺序 / AC-JWT-06/07/08）。 */
+/** access JWT 验证矩阵（P2-SPEC-JWT §5.1 验证顺序 / AC-JWT-06/07/08；
+ *  P4-SPEC-RBAC §6.1 第六步 role claim 校验 / AC-RBAC-08）。 */
 class JwtCodecTest {
 
     private static final String SECRET_1 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -41,10 +42,11 @@ class JwtCodecTest {
     void issuedTokenRoundTripsThroughVerify() throws Exception {
         JwtCodec c = codec();
         Instant now = Instant.now();
-        String token = c.issue(SUB, TID, now);
+        String token = c.issue(SUB, TID, "admin", now);
         JwtCodec.VerifiedClaims claims = c.verify(token, now.plusSeconds(60));
         assertThat(claims.sub()).isEqualTo(SUB);
         assertThat(claims.tid()).isEqualTo(TID);
+        assertThat(claims.role()).isEqualTo("admin"); // P4-SPEC-RBAC §6.1：claim 透传
         // header 无 kid（§8.3）
         SignedJWT parsed = SignedJWT.parse(token);
         assertThat(parsed.getHeader().getAlgorithm()).isEqualTo(JWSAlgorithm.HS256);
@@ -56,7 +58,7 @@ class JwtCodecTest {
     @Test
     void forgedSignatureIsInvalidToken() throws Exception {
         JwtCodec c = codec();
-        String token = c.issue(SUB, TID, Instant.now());
+        String token = c.issue(SUB, TID, "admin", Instant.now());
         // 用另一把密钥伪造同形 token（claims 相同、签名不同）
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .subject(SUB.toString()).claim("tid", TID.toString())
@@ -73,7 +75,7 @@ class JwtCodecTest {
     @Test
     void tamperedPayloadIsInvalidToken() throws Exception {
         JwtCodec c = codec();
-        String token = c.issue(SUB, TID, Instant.now());
+        String token = c.issue(SUB, TID, "admin", Instant.now());
         String[] parts = token.split("\\.");
         byte[] payload = java.util.Base64.getUrlDecoder().decode(parts[1]);
         String tamperedPayload = java.util.Base64.getUrlEncoder().withoutPadding()
@@ -89,7 +91,7 @@ class JwtCodecTest {
     @Test
     void expiredTokenIsExpiredToken() throws Exception {
         JwtCodec c = codec();
-        String token = c.issue(SUB, TID, Instant.now().minusSeconds(900));
+        String token = c.issue(SUB, TID, "admin", Instant.now().minusSeconds(900));
         assertReasonThrown(c, token, UnauthenticatedReason.EXPIRED_TOKEN);
     }
 
@@ -110,12 +112,12 @@ class JwtCodecTest {
                 UnauthenticatedReason.INVALID_TOKEN);
         // 错误 iss / aud
         assertReasonThrown(c, sign(customBuilder()
-                        .subject(SUB.toString()).claim("tid", TID.toString())
+                        .subject(SUB.toString()).claim("tid", TID.toString()).claim("role", "admin")
                         .issuer("other").audience(JwtCodec.AUDIENCE)
                         .issueTime(Date.from(now)).expirationTime(Date.from(now.plusSeconds(60))).build()),
                 UnauthenticatedReason.INVALID_TOKEN);
         assertReasonThrown(c, sign(customBuilder()
-                        .subject(SUB.toString()).claim("tid", TID.toString())
+                        .subject(SUB.toString()).claim("tid", TID.toString()).claim("role", "admin")
                         .issuer(JwtCodec.ISSUER).audience("other-api")
                         .issueTime(Date.from(now)).expirationTime(Date.from(now.plusSeconds(60))).build()),
                 UnauthenticatedReason.INVALID_TOKEN);
@@ -136,11 +138,16 @@ class JwtCodecTest {
     // ---- helpers ----
 
     private JWTClaimsSet withClaims(String sub, String tid, Instant now) {
+        return withClaims(sub, tid, "admin", now);
+    }
+
+    private JWTClaimsSet withClaims(String sub, String tid, String role, Instant now) {
         JWTClaimsSet.Builder builder = customBuilder()
                 .issueTime(Date.from(now)).expirationTime(Date.from(now.plusSeconds(60)))
                 .issuer(JwtCodec.ISSUER).audience(JwtCodec.AUDIENCE);
         if (sub != null) builder.subject(sub);
         if (tid != null) builder.claim("tid", tid);
+        builder.claim("role", role);
         return builder.build();
     }
 

@@ -19,6 +19,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import dev.dimlu.core.Fakes;
 import dev.dimlu.core.common.api.GlobalExceptionHandler;
 import dev.dimlu.core.common.config.AuthModeGuard;
 import dev.dimlu.core.common.config.DimluProperties;
@@ -65,9 +66,9 @@ class FlowRunApiTest {
         when(valueOps.increment(anyString())).thenReturn(1L);
         FlowRateLimiter limiter = new FlowRateLimiter(redis);
 
-        mvc = MockMvcBuilders.standaloneSetup(new FlowRunController(triggers, queries, limiter, jwtGuard()))
+        mvc = MockMvcBuilders.standaloneSetup(new FlowRunController(triggers, queries, limiter, jwtGuard(), Fakes.envRoleAuthorizer()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
-        envMvc = MockMvcBuilders.standaloneSetup(new FlowRunController(triggers, queries, limiter, envGuard()))
+        envMvc = MockMvcBuilders.standaloneSetup(new FlowRunController(triggers, queries, limiter, envGuard(), Fakes.envRoleAuthorizer()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         TenantContext.set(TENANT, USER, "req-run");
     }
@@ -130,7 +131,7 @@ class FlowRunApiTest {
         var triggers = new FlowTriggerService(
                 new FlowDeclarationService(bundles, new FlowDeclarationSchemaValidator()), engine);
         MockMvc limited = MockMvcBuilders.standaloneSetup(
-                        new FlowRunController(triggers, queries, limiter, jwtGuard()))
+                        new FlowRunController(triggers, queries, limiter, jwtGuard(), Fakes.envRoleAuthorizer()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         limited.perform(post("/api/v1/apps/{app}/flows/kickoff/run", APP)
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
@@ -156,7 +157,7 @@ class FlowRunApiTest {
         dev.dimlu.core.apikey.api.ApiKeyOpenApiGate gate =
                 new dev.dimlu.core.apikey.api.ApiKeyOpenApiGate(keyLimiter);
         MockMvc keyState = MockMvcBuilders.standaloneSetup(
-                        new FlowRunController(triggersOf(), queries, limiterOf(), jwtGuard()))
+                        new FlowRunController(triggersOf(), queries, limiterOf(), jwtGuard(), Fakes.envRoleAuthorizer()))
                 .addInterceptors(gate)
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         UUID keyId = UUID.randomUUID();
@@ -186,7 +187,7 @@ class FlowRunApiTest {
             }
         };
         MockMvc crossTenant = MockMvcBuilders.standaloneSetup(new FlowRunController(
-                        triggersOf(), new FlowRunQueryService(scoped), limiterOf(), jwtGuard()))
+                        triggersOf(), new FlowRunQueryService(scoped), limiterOf(), jwtGuard(), Fakes.envRoleAuthorizer()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         TenantContext.set(otherTenant, USER, "req-cross-tenant");
         try {

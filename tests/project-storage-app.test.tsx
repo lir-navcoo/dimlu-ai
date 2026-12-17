@@ -317,10 +317,12 @@ describe('workbench saved project recovery', () => {
     fireEvent.click(screen.getByRole('button', { name: '本地项目菜单' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: '保存到服务端草稿' }));
 
-    const conflictDialog = await screen.findByRole('dialog', { name: '草稿版本冲突' });
-    expect(within(conflictDialog).getByText('4')).toBeTruthy();
-    expect(within(conflictDialog).getByText('srv-hash')).toBeTruthy();
-    expect(within(conflictDialog).getByText('local-hash')).toBeTruthy();
+    // P4-SPEC-RBAC §8.3：共编 PUT 的 409 走「覆盖/让步」二选一弹层（原三选一只服务导入路径）。
+    const conflictDialog = await screen.findByRole('dialog', { name: '草稿已被他人更新' });
+    expect(within(conflictDialog).getByText(/他人已保存新版本/)).toBeTruthy();
+    expect(within(conflictDialog).getByText('3')).toBeTruthy(); // currentVersion（§8.3 重发基准）
+    expect(within(conflictDialog).queryByRole('button', { name: '另存为新应用' })).toBeNull();
+    expect(within(conflictDialog).getAllByRole('button').length).toBe(2); // 仅覆盖/让步
     expect(within(screen.getByLabelText('页面编辑画布')).getByText('冲突后仍保留的本地编辑')).toBeTruthy();
     const putCalls = calls.filter(({ method }) => method === 'PUT');
     expect(putCalls).toHaveLength(1);

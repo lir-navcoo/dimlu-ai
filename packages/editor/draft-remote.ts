@@ -40,6 +40,13 @@ export interface DraftConflictState {
   currentVersion?: number;
   serverHash?: string;
   localHash?: string;
+  /**
+   * 冲突来源（P4-SPEC-RBAC §8.3）：
+   * - 'save'：共编 PUT /draft 的 409 → 前端二选一弹层（覆盖 / 让步）；
+   * - 'load'：引导/导入路径的 409 → 既有三选一弹层（P1 §8.1）；
+   * - 缺省：未知来源，按 'load' 处理（兼容既有弹层行为）。
+   */
+  origin?: 'save' | 'load';
 }
 
 export type RemoteStatus =

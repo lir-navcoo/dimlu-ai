@@ -20,8 +20,8 @@ public class DraftRepositoryImpl implements DraftRepository {
     }
 
     @Override
-    public Optional<Draft> findByOwner(UUID appId, UUID userId) {
-        return Optional.ofNullable(mapper.selectByOwner(appId, userId)).map(DraftRepositoryImpl::toDomain);
+    public Optional<Draft> findByApp(UUID appId) {
+        return Optional.ofNullable(mapper.selectByApp(appId)).map(DraftRepositoryImpl::toDomain);
     }
 
     @Override
@@ -39,8 +39,8 @@ public class DraftRepositoryImpl implements DraftRepository {
     }
 
     @Override
-    public boolean casUpdate(UUID appId, UUID userId, long expectedVersion, String documentJson, String documentHash) {
-        return mapper.casUpdate(appId, userId, expectedVersion, documentJson, documentHash) == 1;
+    public boolean casUpdate(UUID appId, long expectedVersion, String documentJson, String documentHash) {
+        return mapper.casUpdate(appId, expectedVersion, documentJson, documentHash) == 1;
     }
 
     private static Draft toDomain(DraftDo d) {

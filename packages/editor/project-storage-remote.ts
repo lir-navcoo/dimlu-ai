@@ -85,7 +85,11 @@ export class ProjectStorage extends ProjectStorageCore {
     const conflict = asDraftConflict(reason);
     this.publish({
       status: this.snapshot.remote.status === 'import-pending' ? this.snapshot.status : 'error',
-      remote: { ...this.snapshot.remote, status: 'conflict', conflict },
+      remote: {
+        ...this.snapshot.remote,
+        status: 'conflict',
+        conflict: conflict ? { ...conflict, origin: 'load' } : conflict,
+      },
     });
     return false;
   }
@@ -220,7 +224,12 @@ export class ProjectStorage extends ProjectStorageCore {
         this.publish({
           status: 'error',
           error: '服务端版本冲突，未覆盖任何草稿',
-          remote: { ...this.snapshot.remote, status: 'conflict', conflict },
+          // 共编 PUT 的 409（§8.3）：标记 save 来源，前端走「覆盖/让步」二选一弹层。
+          remote: {
+            ...this.snapshot.remote,
+            status: 'conflict',
+            conflict: { ...conflict, origin: 'save' },
+          },
         });
         return false;
       }

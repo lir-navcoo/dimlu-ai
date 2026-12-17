@@ -716,6 +716,7 @@ paths:
                               id: { type: string, format: uuid }
                               username: { type: string }
                               tenantId: { type: string, format: uuid }
+                              role: { $ref: "#/components/schemas/RoleClaim" }
         "401":
           description: 账号或密码错误（统一文案防枚举）
           content:
@@ -728,10 +729,22 @@ paths:
       security: []
       responses:
         "200":
-          description: 新 accessToken + 轮换 Set-Cookie
+          description: 新 accessToken + 轮换 Set-Cookie（P4-SPEC-RBAC §6.2：加 role 字段——
+            以 users 行当前角色重签，租户级变更 15 分钟内生效下界）
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Envelope" }
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          accessToken: { type: string }
+                          tokenType: { type: string, enum: [Bearer] }
+                          expiresIn: { type: integer, example: 900 }
+                          role: { $ref: "#/components/schemas/RoleClaim" }
   /auth/logout:
     post:
       tags: [Auth]
@@ -971,6 +984,106 @@ paths:
         "404": { description: hook 不存在/未绑定 secret/流程未激活/env 模式 }
         "422": { $ref: "#/components/responses/ValidationFailed" }
         "429": { $ref: "#/components/responses/RateLimited" }
+  # ---- C4 RBAC membership 管理端点（P4-SPEC-RBAC §6.5，#35–37）----
+  # 仅用户态 Bearer（key 态 404——不纳入 C7 开放面，授权管理是人的操作面）；
+  # user:manage 按租户级角色判定（admin only，防自利升级：app 级 effective admin 无资格）；
+  # 三端点全部操作（#36/#37 含被拒 403/404）同事务落 app_membership_audit。
+  /apps/{appId}/members:
+    get:
+      tags: [Members]
+      summary: 成员列表（#35，admin only，分页）
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/limit"
+      responses:
+        "200":
+          description: 分页成员列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/MemberPage" }
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /apps/{appId}/members/{userId}:
+    put:
+      tags: [Members]
+      summary: 授权 upsert（#36：新建/变更角色/复活软删行三合一；同 role 重放 = 幂等 noop）
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+          description: 目标用户（须为本租户 users 行，跨租户/不存在统一 404）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { $ref: "#/components/schemas/RoleClaim" }
+      responses:
+        "200":
+          description: 授权后的成员视图（新建/变更/复活同形）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Member" }
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [Members]
+      summary: 摘除成员（#37：deleted_at 软删；重复摘除第二次 404，对齐 AC-OA-04 先例）
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: 已摘除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          userId: { type: string, format: uuid }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
 components:
   securitySchemes:
     bearerJwt:
@@ -1072,6 +1185,20 @@ components:
               - type: object
                 properties:
                   data: { $ref: "#/components/schemas/CurrentVersionConflict" }
+    Forbidden:
+      description: 已认证用户态请求但权限不足（403 FORBIDDEN，P4-SPEC-RBAC §6.3；
+        data:{permission} 只含权限点，不含角色名/membership 状态；跨租户仍 404，二者精确二分）
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      permission: { type: string, example: "draft:write" }
   schemas:
     Envelope:
       type: object
@@ -1176,3 +1303,26 @@ components:
     SignedBundle:
       type: object
       description: 签名 bundle 原文（irFormat/ir/schemaHash/diagnostics/signature/keyId；结构经 CanonicalJson 定版）
+
+    RoleClaim:
+      type: string
+      enum: [admin, editor, viewer]
+      description: 租户级角色（P4-SPEC-RBAC §6.1：access token role claim 同值；
+        app 级 effective role = max(租户级, membership) 现查，不进 token）
+    Member:
+      type: object
+      description: 应用级 membership 成员视图（P4-SPEC-RBAC §6.5）
+      properties:
+        userId: { type: string, format: uuid }
+        role: { $ref: "#/components/schemas/RoleClaim" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    MemberPage:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/Member"

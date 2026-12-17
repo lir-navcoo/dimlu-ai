@@ -59,9 +59,9 @@ class DataRowApiTest {
         DataModelResolver resolver = new DataModelResolver(documents, new dev.dimlu.core.data.application.DataSchemaValidator(),
                 new FakeConnections());
         DataRowService service = new DataRowService(rows, resolver, new DataRowValidator(), apps);
-        mvc = MockMvcBuilders.standaloneSetup(new DataRowController(service, jwtGuard()))
+        mvc = MockMvcBuilders.standaloneSetup(new DataRowController(service, jwtGuard(), Fakes.envRoleAuthorizer()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
-        envMvc = MockMvcBuilders.standaloneSetup(new DataRowController(service, envGuard()))
+        envMvc = MockMvcBuilders.standaloneSetup(new DataRowController(service, envGuard(), Fakes.envRoleAuthorizer()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         TenantContext.set(TENANT, USER, "req-data");
     }

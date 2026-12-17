@@ -12,24 +12,28 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import dev.dimlu.core.common.api.ApiResponse;
+import dev.dimlu.core.common.rbac.RoleAuthorizer;
 import dev.dimlu.core.pointer.application.PointerService;
 import dev.dimlu.core.pointer.domain.DeploymentPointer;
 
-/** §4.2 #9/#10。 */
+/** §4.2 #9/#10。RBAC：pointer:read / pointer:activate（仍 admin，§4.2-1），app 域判定。 */
 @RestController
 @RequestMapping("/api/v1/apps/{appId}/pointer")
 public class PointerController {
 
     private final PointerService service;
+    private final RoleAuthorizer authorizer;
 
-    public PointerController(PointerService service) {
+    public PointerController(PointerService service, RoleAuthorizer authorizer) {
         this.service = service;
+        this.authorizer = authorizer;
     }
 
     public record SwitchPointerRequest(UUID releaseId, long expectedVersion) {}
 
     @GetMapping
     public ApiResponse<Object> get(@PathVariable UUID appId) {
+        authorizer.require(RoleAuthorizer.PermissionPoint.POINTER_READ, appId);
         DeploymentPointer p = service.get(appId);
         long releaseNo = service.releaseNoOf(p);
         return ApiResponse.ok(Map.of("releaseId", p.releaseId().toString(), "releaseNo", releaseNo,
@@ -38,6 +42,7 @@ public class PointerController {
 
     @PostMapping
     public ApiResponse<Object> switchTo(@PathVariable UUID appId, @RequestBody SwitchPointerRequest req) {
+        authorizer.require(RoleAuthorizer.PermissionPoint.POINTER_ACTIVATE, appId);
         PointerService.SwitchResult r = service.switchTo(appId, req.releaseId(), req.expectedVersion());
         return ApiResponse.ok(Map.of("releaseId", r.releaseId().toString(), "releaseNo", r.releaseNo(),
                 "version", r.version(), "activatedAt", r.activatedAt() == null ? "" : r.activatedAt().toString()));

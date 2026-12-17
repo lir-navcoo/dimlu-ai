@@ -45,7 +45,7 @@ class AppDirectoryListApiTest {
         TenantContext.set(tenant, user, "directory-list-test");
         apps = new Fakes.FakeApps();
         appService = new AppService(apps, new Fakes.FakePointers());
-        appsMvc = MockMvcBuilders.standaloneSetup(new AppController(appService))
+        appsMvc = MockMvcBuilders.standaloneSetup(new AppController(appService, Fakes.envRoleAuthorizer()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 

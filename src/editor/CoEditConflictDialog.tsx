@@ -1,0 +1,107 @@
+import { useEffect, useRef, useState } from 'react';
+import { Dialog } from '@base-ui/react/dialog';
+import { AlertTriangle, Upload } from 'lucide-react';
+import { Button } from '../ui/primitives';
+
+/**
+ * 共编冲突二选一弹层（P4-SPEC-RBAC §8.3）：共编 PUT /draft 收到 409 REVISION_CONFLICT 时，
+ * 仅提供「覆盖（以 currentVersion 重发本地内容）/ 让步（丢弃本地编辑，加载服务端最新）」
+ * 两个动作。无自动重试、无静默覆盖、不显示对方身份、无三方合并（§11 永不做清单）。
+ * 文案基线：「他人已保存新版本」；对齐既有 Dialog 先例（focus trap/ESC 由 Base UI 承担）。
+ */
+export type CoEditConflictChoice = 'overwrite' | 'yield';
+
+export function CoEditConflictDialog({
+  open,
+  currentVersion,
+  onChoice,
+}: {
+  open: boolean;
+  currentVersion?: number;
+  onChoice: (choice: CoEditConflictChoice) => void;
+}) {
+  const [confirmingYield, setConfirmingYield] = useState(false);
+  const primaryButton = useRef<HTMLButtonElement>(null);
+
+  // 弹层关闭或切换确认步时复位，避免下次打开停留在丢弃确认态。
+  useEffect(() => {
+    if (!open) setConfirmingYield(false);
+  }, [open]);
+
+  // 冲突出现时把焦点交给首个动作按钮，键盘可直接操作（可访问性底线）。
+  useEffect(() => {
+    if (!open || confirmingYield) return;
+    queueMicrotask(() => primaryButton.current?.focus());
+  }, [open, confirmingYield]);
+
+  return (
+    <Dialog.Root open={open}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="material-modal-backdrop" />
+        <Dialog.Popup
+          className="material-modal draft-conflict-dialog co-edit-conflict-dialog"
+          aria-label="草稿已被他人更新"
+        >
+          <header>
+            <Dialog.Title>
+              <AlertTriangle size={18} aria-hidden="true" />
+              草稿已被他人更新
+            </Dialog.Title>
+            <p>他人已保存新版本。请选择处理方式，系统不会自动覆盖任何一方。</p>
+          </header>
+          <div className="material-modal-body">
+            {confirmingYield ? (
+              <p role="alert" className="co-edit-yield-confirm">
+                将丢弃本地未保存的编辑，并加载服务端最新版本（
+                {currentVersion === undefined ? '版本未知' : `版本 ${currentVersion}`}）。
+                此操作无法撤销，确定让步吗？
+              </p>
+            ) : (
+              <dl className="draft-conflict-hashes">
+                <div>
+                  <dt>服务端最新版本</dt>
+                  <dd>{currentVersion === undefined ? '—' : currentVersion}</dd>
+                </div>
+                <div>
+                  <dt>本地内容</dt>
+                  <dd>尚未保存的编辑将按你的选择处理</dd>
+                </div>
+              </dl>
+            )}
+          </div>
+          <footer>
+            {confirmingYield ? (
+              <>
+                <Button
+                  variant="danger"
+                  aria-label="确认让步并加载最新版本"
+                  onClick={() => onChoice('yield')}
+                >
+                  确认让步
+                </Button>
+                <Button variant="ghost" aria-label="继续编辑本地内容" onClick={() => setConfirmingYield(false)}>
+                  继续编辑
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  ref={primaryButton}
+                  variant="primary"
+                  aria-label="以本地内容覆盖服务端版本"
+                  onClick={() => onChoice('overwrite')}
+                >
+                  <Upload size={15} aria-hidden="true" />
+                  覆盖
+                </Button>
+                <Button aria-label="让步并加载服务端最新版本" onClick={() => setConfirmingYield(true)}>
+                  让步
+                </Button>
+              </>
+            )}
+          </footer>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

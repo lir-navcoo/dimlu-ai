@@ -1,5 +1,5 @@
 import { ApiClient, ApiClientError, defaultApiClient } from './client';
-import { clearAccessToken, setAccessToken } from './auth-token';
+import { clearAccessToken, setAccessToken, setAuthRole } from './auth-token';
 
 /**
  * 认证端点装配（P2-SPEC-JWT §4.2 #16/#18）：登录与登出。
@@ -52,7 +52,8 @@ export async function login(
     );
   }
   const record = user as Record<string, unknown>;
-  setAccessToken(token); // 同时复位会话过期跳转守卫
+  setAccessToken(token); // 同时复位会话过期跳转守卫；role claim 随 token 解析生效
+  setAuthRole(record['role']); // §6.2/AC-RBAC-29：响应 user.role 为权威源（与 claim 同值），覆盖 claim 解析
   return {
     id: typeof record['id'] === 'string' ? record['id'] : '',
     username: record['username'] as string,

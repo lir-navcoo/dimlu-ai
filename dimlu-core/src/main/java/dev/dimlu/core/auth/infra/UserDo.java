@@ -10,7 +10,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 
 import dev.dimlu.core.common.config.typehandler.UuidTypeHandler;
 
-/** users 表数据对象（P2-SPEC-JWT §3.1）。users 不进 TENANT_TABLES：登录发生在租户上下文建立前。 */
+/** users 表数据对象（P2-SPEC-JWT §3.1；P4-SPEC-RBAC §3.1 增 role 列）。users 不进 TENANT_TABLES：登录发生在租户上下文建立前。 */
 @TableName("users")
 public class UserDo {
 
@@ -22,6 +22,8 @@ public class UserDo {
     @TableField("password_hash")
     private String passwordHash;
     private String status;
+    // P4-SPEC-RBAC §3.1：租户级角色，NOT NULL DEFAULT 'admin'（迁移工件）；CHECK 封闭三值
+    private String role;
     @TableField("failed_attempts")
     private int failedAttempts;
     @TableField("locked_until")
@@ -43,6 +45,8 @@ public class UserDo {
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    public String getRole() { return role; }
+    public void setRole(String role) { this.role = role; }
     public int getFailedAttempts() { return failedAttempts; }
     public void setFailedAttempts(int failedAttempts) { this.failedAttempts = failedAttempts; }
     public Instant getLockedUntil() { return lockedUntil; }

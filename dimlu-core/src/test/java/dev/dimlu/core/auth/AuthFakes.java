@@ -36,14 +36,14 @@ public final class AuthFakes {
             Instant lockedUntil = attempts >= 5 ? Instant.now().plus(Duration.ofMinutes(15))
                     : u.lockedUntil();
             data.put(userId, new AuthUser(u.id(), u.tenantId(), u.username(), u.passwordHash(),
-                    u.status(), attempts, lockedUntil));
+                    u.status(), attempts, lockedUntil, u.role()));
         }
 
         @Override public void resetFailures(UUID userId) {
             AuthUser u = data.get(userId);
             if (u == null) return;
             data.put(userId, new AuthUser(u.id(), u.tenantId(), u.username(), u.passwordHash(),
-                    u.status(), 0, null));
+                    u.status(), 0, null, u.role()));
         }
 
         @Override public java.util.List<dev.dimlu.core.auth.domain.ActiveTenantUser> findActiveUsersByTenant() {

@@ -47,6 +47,6 @@ public class UserRepositoryImpl implements UserRepository {
 
     private static AuthUser toDomain(UserDo d) {
         return new AuthUser(d.getId(), d.getTenantId(), d.getUsername(), d.getPasswordHash(),
-                d.getStatus(), d.getFailedAttempts(), d.getLockedUntil());
+                d.getStatus(), d.getFailedAttempts(), d.getLockedUntil(), d.getRole());
     }
 }

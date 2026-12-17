@@ -110,7 +110,7 @@ class TenantInterceptorAuthModeTest {
     @Test
     void jwtModeWithExpiredBearerReturnsExpiredToken() throws IOException {
         TenantInterceptor interceptor = jwtInterceptor();
-        String token = codec.issue(USER, TENANT, Instant.now().minusSeconds(900));
+        String token = codec.issue(USER, TENANT, "admin", Instant.now().minusSeconds(900));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/apps");
         request.addHeader("Authorization", "Bearer " + token);
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -123,7 +123,7 @@ class TenantInterceptorAuthModeTest {
     @Test
     void jwtModeSetsTenantContextFromTokenClaimsOnly() throws IOException {
         TenantInterceptor interceptor = jwtInterceptor();
-        String token = codec.issue(USER, TENANT, Instant.now());
+        String token = codec.issue(USER, TENANT, "admin", Instant.now());
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/apps");
         // 请求中任何租户字段被忽略：header/body 不参与（§7.1）
         request.addHeader("Authorization", "Bearer " + token);

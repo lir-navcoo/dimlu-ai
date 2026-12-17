@@ -91,6 +91,7 @@ import { applicationIdFromLocation } from '../packages/runtime/router';
 import { resolveRoute, workspaceState, isPublishedWorkbench, type WorkspaceState } from './router';
 import { LoginPage } from './ui/LoginPage';
 import { LogoutButton } from './ui/LogoutButton';
+import { ForbiddenNotice, useCanPublish, useViewerReadOnly } from './ui/permissions';
 import { createReleaseApi, defaultBundleLoader } from './api/release';
 import { createAppApi } from './api/app';
 import { createPublishWorkflow } from './api/publish';
@@ -713,8 +714,12 @@ function Workbench({
   }, [document]);
   const [layout, setLayout] = useLayout();
   const size = useWindowSize();
-  const [reset, setReset] = useState(0),
-    [mode, setMode] = useState<CanvasMode>('edit');
+  // §9 可见性触点（非安全边界）：viewer 只读、发布 editor+；role 未知（env）零影响。
+  const viewerReadOnly = useViewerReadOnly();
+  const canPublish = useCanPublish();
+  const [reset, setReset] = useState(0);
+  // §9：viewer 编辑器只读——初始进入预览模式（共享稿可看不可编），编辑按钮禁用。
+  const [mode, setMode] = useState<CanvasMode>(viewerReadOnly ? 'preview' : 'edit');
   const [runtime, setRuntime] = useState<PageRuntime | null>(null);
   const [publishFeedback, setPublishFeedback] = useState<{ message: string; url: string } | null>(null);
   const [publishBusy, setPublishBusy] = useState(false);
@@ -1145,9 +1150,10 @@ function Workbench({
                     </Menu.Item>
                     <Menu.Item
                       className="ui-menu-item"
-                      disabled={publishBusy}
+                      disabled={publishBusy || !canPublish}
+                      aria-label={canPublish ? undefined : '发布应用（当前角色无发布权限）'}
                       onClick={() => {
-                        if (publishBusy) return;
+                        if (publishBusy || !canPublish) return;
                         setPublishBusy(true);
                         setPublishFeedback(null);
                         void onPublishApplication()
@@ -1183,11 +1189,14 @@ function Workbench({
               snapshot={projectSnapshot}
               onSaveRemoteDraft={saveRemoteDraft}
               remoteSaveBusy={remoteSave?.busy}
+              remoteSaveDisabled={viewerReadOnly}
             />
             <div className="canvas-mode" role="group" aria-label="画布模式">
               <Button
                 aria-label="编辑模式"
                 aria-pressed={mode === 'edit'}
+                disabled={viewerReadOnly}
+                title={viewerReadOnly ? '当前账号为只读角色' : undefined}
                 onClick={() => {
                   retireLogPresentation();
                   setMode('edit');
@@ -1983,6 +1992,8 @@ export default function App({
           {navigationError} <Button onClick={() => setNavigationError(null)}>关闭</Button>
         </div>
       )}
+      {/* 403 FORBIDDEN 统一兜底（§6.3/§8.3）：挂应用根，比面板活得久；不跳登录不清数据。 */}
+      <ForbiddenNotice />
       <EditorSessionProvider key={`${activeAppId}:${snapshot.session}`}>
         <RoutedWorkspace
           project={project}

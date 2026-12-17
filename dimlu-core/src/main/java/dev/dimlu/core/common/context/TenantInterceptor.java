@@ -126,7 +126,9 @@ public class TenantInterceptor implements HandlerInterceptor {
             writeUnauthenticated(response, ex.reason(), "authentication required", requestId);
             return false;
         }
-        TenantContext.set(claims.tid(), claims.sub(), requestId);
+        // role claim 已在 JwtCodec 验证第六步强制（P4-SPEC-RBAC §6.1）；此处透传进上下文，
+        // 唯一消费方 = RoleAuthorizer（§5.3 单点纪律）。
+        TenantContext.set(claims.tid(), claims.sub(), claims.role(), requestId);
         return true;
     }
 

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.dimlu.core.membership.infra.AppMembershipMapper">
+
+    <resultMap id="membershipMap" type="dev.dimlu.core.membership.infra.AppMembershipDo">
+        <id property="id" column="id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="tenantId" column="tenant_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="appId" column="app_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="userId" column="user_id" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
+        <result property="role" column="role"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <result property="deletedAt" column="deleted_at"/>
+    </resultMap>
+
+    <sql id="cols">
+        id, tenant_id, app_id, user_id, role, created_at, updated_at, deleted_at
+    </sql>
+
+    <!-- 显式携带 tenant_id：E09 归属条件进查询（app_membership 已纳入 TENANT_TABLES，双保险同形
+         先例 = FlowWebhookMapper）。本查询的另一消费方 = RoleAuthorizer effective role 点查
+         （common.rbac.AppMembershipReader 单点，§5.1：uq 索引命中，每请求至多一次）。 -->
+    <select id="selectActiveByUserApp" resultMap="membershipMap">
+        SELECT <include refid="cols"/> FROM app_membership
+        WHERE tenant_id = #{tenantId} AND app_id = #{appId} AND user_id = #{userId} AND deleted_at IS NULL
+    </select>
+
+    <!-- 软删行定位（#36 复活用）：uq_membership_user_app 部分唯一索引允许活跃行缺位时软删行独存。 -->
+    <select id="selectSoftDeletedId" resultMap="membershipMap">
+        SELECT <include refid="cols"/> FROM app_membership
+        WHERE tenant_id = #{tenantId} AND app_id = #{appId} AND user_id = #{userId} AND deleted_at IS NOT NULL
+        ORDER BY updated_at DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectPageByApp" resultMap="membershipMap">
+        SELECT <include refid="cols"/> FROM app_membership
+        WHERE tenant_id = #{tenantId} AND app_id = #{appId} AND deleted_at IS NULL
+        ORDER BY created_at ASC, id ASC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countByApp" resultType="long">
+        SELECT count(*) FROM app_membership
+        WHERE tenant_id = #{tenantId} AND app_id = #{appId} AND deleted_at IS NULL
+    </select>
+
+    <!-- 复活：deleted_at 置 NULL + role 更新（§6.5 裁决 3，新建/变更/复活三形态之一）。 -->
+    <update id="reviveRow">
+        UPDATE app_membership
+        SET role = #{newRole}, deleted_at = NULL, updated_at = now()
+        WHERE tenant_id = #{tenantId} AND app_id = #{appId} AND user_id = #{userId} AND deleted_at IS NOT NULL
+    </update>
+
+    <update id="updateRoleRow">
+        UPDATE app_membership
+        SET role = #{newRole}, updated_at = now()
+        WHERE tenant_id = #{tenantId} AND app_id = #{appId} AND user_id = #{userId} AND deleted_at IS NULL
+    </update>
+
+    <!-- #37 软删：置 deleted_at（保留审计痕迹，§3.2）；条件更新不先查后改（防并发双删）。 -->
+    <update id="softDeleteRow">
+        UPDATE app_membership
+        SET deleted_at = now(), updated_at = now()
+        WHERE tenant_id = #{tenantId} AND app_id = #{appId} AND user_id = #{userId} AND deleted_at IS NULL
+    </update>
+</mapper>

@@ -1,10 +1,20 @@
-import { clearAccessToken, getAccessToken, redirectToLogin, rememberReturnTo, setAccessToken, unauthenticatedReason } from './auth-token';
+import {
+  clearAccessToken,
+  getAccessToken,
+  notifyForbidden,
+  redirectToLogin,
+  rememberReturnTo,
+  setAccessToken,
+  setAuthRole,
+  unauthenticatedReason,
+} from './auth-token';
 
 /**
  * 统一 API client（P1-SPEC §4.1）：响应包装 {code,data,message,requestId} 解析、
  * 错误码归一化、requestId 透传、外部调用超时（E11）。
  * 网络响应在边界处校验一次（runtime-defensive §二），内部调用直接信任类型。
  * 认证（P2-SPEC-JWT §6.2）：Bearer 注入 + 401 单飞刷新重放，UNAUTHENTICATED 为契约新增错误码。
+ * 授权（P4-SPEC-RBAC §6.3）：FORBIDDEN(403) 统一兜底回调，不重试、不跳登录、不清数据。
  */
 export const API_ERROR_CODES = [
   'VALIDATION_FAILED',
@@ -13,6 +23,7 @@ export const API_ERROR_CODES = [
   'STORAGE_UNSUPPORTED',
   'INTERNAL_ERROR',
   'UNAUTHENTICATED',
+  'FORBIDDEN',
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -58,6 +69,8 @@ export interface ApiClientOptions {
   timeoutMs?: number;
   /** 会话失效（刷新失败/revoked_session）回调，默认跳 /login；测试可注入。 */
   onSessionExpired?: () => void;
+  /** 403 FORBIDDEN 统一兜底回调（§6.3 data.permission），默认记入全局提示；测试可注入。 */
+  onForbidden?: (permission: string | null) => void;
 }
 
 export interface RequestOptions {
@@ -134,6 +147,7 @@ export class ApiClient {
   private readonly fetchImpl: typeof fetch;
   private readonly defaultTimeoutMs: number;
   private readonly onSessionExpired: () => void;
+  private readonly onForbidden: (permission: string | null) => void;
   /** 单飞刷新锁（§6.2）：并发 401 只发一次 refresh，其余等待复用结果。 */
   private refreshInFlight: Promise<boolean> | null = null;
 
@@ -142,6 +156,7 @@ export class ApiClient {
     this.fetchImpl = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
     this.defaultTimeoutMs = options.timeoutMs ?? 8000;
     this.onSessionExpired = options.onSessionExpired ?? redirectToLogin;
+    this.onForbidden = options.onForbidden ?? notifyForbidden;
   }
 
   private url(path: string): string {
@@ -216,6 +231,7 @@ export class ApiClient {
       };
     } catch (error) {
       if (error instanceof ApiClientError) {
+        this.maybeNotifyForbidden(path, error);
         const retried = await this.maybeRetryUnauthenticated<T>(path, options, error);
         if (retried !== null) return retried;
         throw error;
@@ -244,6 +260,20 @@ export class ApiClient {
   }
 
   /**
+   * 403 FORBIDDEN 统一兜底（§6.3/§8.3）：提示无权限并刷新 role 订阅，不跳登录、不清数据、
+   * 不重试。auth/** 自身的 403（bad_credentials 类）不进入业务兜底。
+   */
+  private maybeNotifyForbidden(path: string, error: ApiClientError): void {
+    if (error.code !== 'FORBIDDEN' || error.httpStatus !== 403 || path.startsWith('/auth/')) return;
+    const data = error.details;
+    const permission =
+      !!data && typeof data === 'object' && !Array.isArray(data)
+        ? (data as Record<string, unknown>)['permission']
+        : null;
+    this.onForbidden(typeof permission === 'string' && permission ? permission : null);
+  }
+
+  /**
    * 401 单飞刷新与重放（§6.2）：reason ∈ {missing,invalid,expired} → 刷新后重放至多一次；
    * revoked_session 直接失效跳登录；bad_credentials 是登录失败；不适用返回 null 交回原错误。
    */
@@ -261,13 +291,14 @@ export class ApiClient {
     return this.requestOnce<T>(path, { ...options, skipAuthRetry: true });
   }
 
-  /** 单飞刷新：并发 401 共享同一次 POST /auth/refresh；成功写新 token，失败清凭证跳登录。 */
+  /** 单飞刷新：并发 401 共享同一次 POST /auth/refresh；成功写新 token 与 role，失败清凭证跳登录。 */
   private ensureRefreshed(): Promise<boolean> {
-    this.refreshInFlight ??= this.requestOnce<{ accessToken: unknown }>('/auth/refresh', { method: 'POST', skipAuthRetry: true })
+    this.refreshInFlight ??= this.requestOnce<{ accessToken: unknown; role?: unknown }>('/auth/refresh', { method: 'POST', skipAuthRetry: true })
       .then((result) => {
         const token = result.data?.accessToken;
         if (typeof token !== 'string' || !token) throw new Error('刷新响应缺少 accessToken');
-        setAccessToken(token);
+        setAccessToken(token); // §6.1：role claim 随 token 更新
+        setAuthRole(result.data?.role); // §6.2：refresh 响应 role 字段为权威源，缺省时沿用 claim
         return true;
       })
       .catch(() => {

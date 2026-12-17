@@ -48,7 +48,7 @@ class AppDirectoryMutationApiTest {
         apps = new Fakes.FakeApps();
         pointers = new Fakes.FakePointers();
         appService = new AppService(apps, pointers);
-        appsMvc = MockMvcBuilders.standaloneSetup(new AppController(appService))
+        appsMvc = MockMvcBuilders.standaloneSetup(new AppController(appService, Fakes.envRoleAuthorizer()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 

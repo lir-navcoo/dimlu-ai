@@ -65,8 +65,8 @@ public class RevisionService {
     public CreateResult create(UUID appId, long draftVersion) {
         if (apps.findById(appId).isEmpty()) throw BusinessException.notFound();
 
-        Draft draft = drafts.findByOwner(appId,
-                dev.dimlu.core.common.context.TenantContext.userId()).orElseThrow(BusinessException::notFound);
+        // P4-B5 共编解耦（P4-SPEC-RBAC §8.1）：共享草稿 app 键控，revision 冻结不再依赖 owner
+        Draft draft = drafts.findByApp(appId).orElseThrow(BusinessException::notFound);
 
         // 内容幂等：相同 (app, draft, version) 返回同一条（AC-07）
         Optional<Revision> existing = revisions.findByAppDraftVersion(appId, draft.id(), draftVersion);

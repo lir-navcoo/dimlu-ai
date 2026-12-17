@@ -67,7 +67,7 @@ class ReleaseListApiTest {
                 mock(StorageProbeService.class), mock(ReleaseCommitter.class));
 
         releasesMvc = MockMvcBuilders.standaloneSetup(
-                        new ReleaseController(releaseService, pointers, mock(RevisionRepository.class)))
+                        new ReleaseController(releaseService, pointers, mock(RevisionRepository.class), Fakes.envRoleAuthorizer()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
