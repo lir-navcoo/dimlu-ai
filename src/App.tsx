@@ -89,6 +89,10 @@ import {
 import { applicationRoutePath } from '../packages/runtime/router';
 import { applicationIdFromLocation } from '../packages/runtime/router';
 import { resolveRoute, workspaceState, isPublishedWorkbench, type WorkspaceState } from './router';
+import { appPath } from './router/path';
+import { lazy, Suspense } from 'react';
+/** C6 数据后台（P4-SPEC-CONSOLE §7.2）：lazy 独立 chunk，不进运行时首屏预算。 */
+const AdminConsoleHost = lazy(() => import('./admin-console/entry'));
 import { LoginPage } from './ui/LoginPage';
 import { LogoutButton } from './ui/LogoutButton';
 import { ForbiddenNotice, useCanPublish, useViewerReadOnly } from './ui/permissions';
@@ -1142,6 +1146,16 @@ function Workbench({
                     <Menu.Item className="ui-menu-item" onClick={onManageApplication}>
                       应用设置
                     </Menu.Item>
+                    <Menu.Item
+                      className="ui-menu-item"
+                      onClick={() => {
+                        // C6 数据后台入口（P4-SPEC-CONSOLE §3.1）：canonical /:appId/admin/data。
+                        window.history.pushState({}, '', appPath('appAdmin.data', { appId: plan.schema.id }));
+                        window.dispatchEvent(new PopStateEvent('popstate'));
+                      }}
+                    >
+                      数据后台…
+                    </Menu.Item>
                     <Menu.Item className="ui-menu-item" onClick={() => setFlowEditorOpen(true)}>
                       流程编排…
                     </Menu.Item>
@@ -1608,6 +1622,12 @@ function RoutedWorkspace({
     }
   };
   if (route === 'login') return <LoginPage />;
+  if (route === 'adminConsole')
+    return (
+      <Suspense fallback={<div className="admin-console-state">正在加载数据后台…</div>}>
+        <AdminConsoleHost />
+      </Suspense>
+    );
   if (route === 'runtime')
     return publishedAppKey ? (
       <PublishedRuntimeHost

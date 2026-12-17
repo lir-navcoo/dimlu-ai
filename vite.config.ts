@@ -38,6 +38,14 @@ export default defineConfig({
               name: 'flow-editor',
               test: /src[\\/]flow-editor[\\/]|node_modules[\\/]@xyflow[\\/]/,
             },
+            // C6 数据后台独立 chunk（P4-SPEC-CONSOLE §7.2 / AC-CN-02）：
+            // src/admin-console 一个 chunk，预算 ≤250KB(gz) 由
+            // scripts/check-admin-console-budget.mjs 在 build 链断言；
+            // 不进运行时首屏 180KB(gz) 预算，编辑器 shell 零感知。
+            {
+              name: 'admin-console',
+              test: /src[\\/]admin-console[\\/]/,
+            },
           ],
         },
       },

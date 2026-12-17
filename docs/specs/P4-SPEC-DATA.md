@@ -179,6 +179,7 @@ bundle（签名、内容寻址）= canonical(release.document) → 含模型/连
 **语义细则**：
 - `filter` 白名单表达式：`field:eq:值`、`field:contains:值`、`field:gt:值`（按字段 type 限定允许操作符），多条件 AND；不在白名单/字段未声明 → 400，不静默忽略（显式失败纪律）。
 - `sort` 仅已声明字段，格式 `field:asc|desc`，单字段（MVP 不建复合索引）。
+- **活规格澄清（不改契约字段，2026-12-17——QA 验收发现的 P1 存量缺陷补签）**：`sort` 排序语义按字段**声明 type 权威分派**（不做类型嗅探）：`number`/`integer` 字段 = `ORDER BY (data->>'field')::numeric`——jsonb `->>` 产出 text，纯文本排序是缺陷语义（QA 实测 amount desc=[null,-2.5,100.5,1] 非数值序）；`string`/`boolean` 维持 `data->>'field'` 文本序不变（boolean 文本序 'false'<'true' 与逻辑序一致）。**null 位置策略：asc/desc 一律显式 `NULLS LAST`**——不依赖 PG 默认（DESC 默认 NULLS FIRST 会把 null 排最前，即本次缺陷实测形态），统一沉底与「空值 = 缺失信息」直觉及数据后台惯例一致。cast 失败边界如实登记：number 字段经 #22/#25 写入校验（AC-DA-03）不可能出现非数值文本，`::numeric` cast 失败仅在绕过 API 的直接 DB 写入场景发生——此时排序报错属预期，不兜底不静默（显式失败纪律）。消费者：#23 列表 + #43 导出（P4-CONSOLE §4.3 复用同一 sort 路径，修复自动继承）。（证据：`::numeric`、`NULLS LAST`、`DataRowMapper.xml`）
 - PATCH 乐观锁 CAS（与 P1 draft 同款），重复 DELETE 第二次 404（重试安全）。
 - **幂等性声明**：#22 无幂等键，重试产生两行（业务语义为「新建」，客户端自行去重）；#25/#26 版本 CAS 与软删保证重试安全；#23/#24 读幂等。
 - **返回上限**：单页 `limit ≤100`（沿用 P1 分页纪律）；`data` 字段中字符串 ≤8KB、数组/对象 ≤64KB（防 JSONB 超大行，422 超限拒绝不截断）。
@@ -361,6 +362,7 @@ issue code 复用/新增：`field.missing`、`field.path`、`field.type`（P3 �
 | 2026-12-14 | 初版契约签发（双数据源、执行位置服务端定案、bundle 边界、六端点+查询端点、双模式、配套 ADR-0011） | 高见远 | 契约（待评审） |
 | 2026-12-14 | **契约锁定**：主理人签字——四项全按倾向签定（通用 JSONB / 混合含 SQL 模板 / env 凭据 / 三项可定）；§14 补主理人裁定列与锁定登记；ADR-0011 状态改「已接受」 | 主理人 2026-12-14 签字 | 契约锁定 |
 | 2026-12-14 | **实现澄清（不改契约字段）**：`data-model.v0.1.json` 唯一签发位置定为 `dimlu-core` 资源侧；前端 AJV 即时校验因本批无消费者（无数据模型编辑 UI）明确不实现、不复制 schema 文件，C6 需要时回签同步路径；§5.2 TS 深度 issue code 权威不变，Java 禁复刻 | 高见远（契约签发权） | 活规格澄清 |
+| 2026-12-17 | **活规格澄清（QA 验收 P1 缺陷补签，不改契约字段）**：#23 sort 数字字段排序语义 = 按字段声明 type 分派——`number`/`integer` 走 `(data->>'field')::numeric` cast（jsonb `->>` 产出 text 是缺陷根源）、`string`/`boolean` 文本序不变；asc/desc 一律显式 `NULLS LAST`（不依赖 PG DESC 默认 NULLS FIRST）；cast 失败依赖写入校验前置，脏数据直写 DB 报错属预期不兜底；#43 导出 sort 自动继承 | 高见远（契约签发权） | 活规格澄清 |
 
 ---
 
@@ -434,3 +436,20 @@ env 值以 `Bearer ` 开头走 Authorization，否则走 X-Api-Key 头（值只�
   软删守卫不变（重复删仍 404、跨模型不再误删他模型行）。
 - 两项各有定向单测（`DataRowApiTest.numericGtAndCrossModelDeleteRegressions`，含正常 gt/正常删回归），
   真库 8084 定向复验 2 次口径均通过（`VALIDATION_FAILED`/`NOT_FOUND`/行未被误删/正常删 200）。
+
+### N-10 sort 数值序修复实现注记（QA F-1 P1 补签落地，贝洛奇 2026-12-17）
+
+- 解析层：`DataRowQueryParser.Sort` 增 `numeric` 位——`parseSort` 按字段声明 type 权威分派
+  （number/integer -> true；不做类型嗅探；缺省 created_at 恒 false）。#23 列表、#27 行查询、
+  #43 导出共用同一 Sort 产物，修复单点生效（消费者自动继承，无第二套排序逻辑）。
+- SQL 层：`DataRowMapper.xml` selectPage/streamExport 排序 `<choose>` 增 numeric 分支
+  `(data->>'field')::numeric`，全部分支显式 `NULLS LAST`（含 created_at 列——NOT NULL 行为等价，
+  统一形态）；次序键 `id DESC` 不变（分页稳定性）。未加 NULLIF 兜底空串——按补签口径
+  cast 失败仅在绕过 API 直写 DB 时发生，报错属预期（显式失败纪律）。
+- 端口层：`DataRowRepository.findPage/streamAll` 增 `sortNumeric` 参数；测试桩 FakeRows 镜像
+  同语义（数值比较 + asc/desc 一律 null 沉底；非数值文本抛 IllegalStateException 镜像 cast 失败）。
+- 自检：`mvn -o test` 300/300（298 基线零回归 + 新增 2：#23 数值序/NULLS LAST/string 不回归、
+  #43 导出继承数值序）；真库隔离冒烟 QA 实测集 {100.5,-2.5,null,1}：desc=[100.5,1,-2.5,null 沉底]
+  （缺陷形态 [null,-2.5,100.5,1] 已修）、asc 数值序、name:desc 文本序不变；判别用例 999 vs 1000
+  desc=[1000,999]（文本序则相反）——cast 在真库确认生效。工程门禁 delta 0（E29 34 处为
+  修复前既有误报类命中，本批未新增），RBAC 单点 OK。

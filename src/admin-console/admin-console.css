@@ -1,0 +1,232 @@
+/* C6 数据后台样式（P4-SPEC-CONSOLE §7）：只补 console 专属类，控件复用 ui-button/ui-input/
+   ui-select/material-modal 既有基线；颜色只用 base-tokens 变量，无新增色值。 */
+.admin-console {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+  color: inherit;
+  background: inherit;
+}
+
+.admin-console-header {
+  display: flex;
+  align-items: baseline;
+  gap: 24px;
+  border-bottom: 0.5px solid var(--border);
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+}
+
+.admin-console-header h1 {
+  font-size: 20px;
+  margin: 0;
+}
+
+.admin-console-nav {
+  display: flex;
+  gap: 12px;
+}
+
+.admin-console-nav a {
+  color: var(--muted);
+  text-decoration: none;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+
+.admin-console-nav a:hover {
+  color: inherit;
+  background: color-mix(in srgb, var(--border) 55%, transparent);
+}
+
+.admin-console-nav a[aria-current='page'],
+.admin-console-nav [aria-current='page'] {
+  color: var(--blue);
+  font-weight: 600;
+}
+
+.admin-console-section {
+  margin-bottom: 40px;
+}
+
+.admin-console-section h2 {
+  font-size: 16px;
+  margin: 0;
+}
+
+.admin-console-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.admin-console-note {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 4px 0 8px;
+}
+
+.admin-console-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.admin-console-table th,
+.admin-console-table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 0.5px solid var(--border);
+  vertical-align: top;
+}
+
+.admin-console-table th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.admin-console-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.admin-console-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 0.5px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.admin-console-state {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 0.5px solid var(--border);
+  margin: 8px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-console-error {
+  border-color: color-mix(in srgb, var(--blue) 35%, var(--border));
+}
+
+.admin-console-issues {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 8px 0;
+  padding-left: 18px;
+}
+
+.admin-console-pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.admin-console-pager-total {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-console-filterbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.admin-console-filter-row,
+.admin-console-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+}
+
+.admin-console-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 160px;
+}
+
+.admin-console-field > span {
+  font-weight: 600;
+}
+
+.admin-console-fieldset {
+  border: 0.5px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  margin: 8px 0;
+}
+
+.admin-console-dialog .material-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-console-dialog footer {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  padding-top: 12px;
+}
+
+.admin-console-dialog-error {
+  color: var(--blue);
+  font-size: 12px;
+  margin: 4px 0;
+}
+
+.admin-console-json-preview,
+.admin-console-json-field {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.admin-console-json-preview {
+  background: color-mix(in srgb, var(--border) 30%, transparent);
+  border-radius: 8px;
+  padding: 12px;
+  overflow: auto;
+  max-height: 320px;
+  margin: 0;
+}
+
+.admin-console-steps {
+  list-style: decimal;
+  padding-left: 20px;
+  margin: 8px 0;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-console-steps small {
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .admin-console-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .admin-console-table {
+    display: block;
+    overflow-x: auto;
+  }
+}

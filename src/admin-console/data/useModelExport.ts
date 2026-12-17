@@ -1,0 +1,47 @@
+/**
+ * 导出动作封装（P4-SPEC-CONSOLE §4.3 / AC-CN-07）：下载完成后核对行数一致性，
+ * 分类错误文案（EXPORT_LIMIT_EXCEEDED / issues / 其他）；提示由调用方 state 承载。
+ */
+import { useCallback, useState } from 'react';
+import { exportModelCsv, ExportError } from './exportCsv';
+import type { IssueView } from '../types';
+
+export function useModelExport(appId: string, modelId: string) {
+  const [exporting, setExporting] = useState(false);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [exportIssues, setExportIssues] = useState<IssueView[]>([]);
+  const [exportError, setExportError] = useState<unknown>(null);
+
+  const runExport = useCallback(
+    async (filters: string[], sort: string | undefined) => {
+      if (exporting) return;
+      setExporting(true);
+      setExportNotice(null);
+      setExportIssues([]);
+      setExportError(null);
+      try {
+        const outcome = await exportModelCsv(appId, modelId, filters, sort);
+        setExportNotice(
+          outcome.verified
+            ? `导出完成：${outcome.filename}（${outcome.rowCount} 行）。`
+            : // AC-CN-07：流式无原子性可检测——不一致即提示重试，不静默交付截断文件。
+              `导出可能不完整（声明 ${outcome.declaredTotal} 行，实际 ${outcome.rowCount} 行），请重试。`,
+        );
+      } catch (reason) {
+        if (reason instanceof ExportError && reason.code === 'EXPORT_LIMIT_EXCEEDED')
+          setExportNotice(
+            `导出行数超上限（上限 ${reason.limit ?? 50000}，当前 ${reason.total ?? '未知'}），请缩小筛选范围后分批导出。`,
+          );
+        else if (reason instanceof ExportError && reason.issues.length > 0) setExportIssues(reason.issues);
+        else setExportError(reason);
+      } finally {
+        setExporting(false);
+      }
+    },
+    [appId, modelId, exporting],
+  );
+
+  const clearExportNotice = useCallback(() => setExportNotice(null), []);
+
+  return { exporting, exportNotice, exportIssues, exportError, runExport, clearExportNotice };
+}

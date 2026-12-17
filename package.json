@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "node scripts/sync-flow-schema.mjs && tsc --noEmit && vite build && node scripts/check-flow-editor-budget.mjs",
+    "build": "node scripts/sync-flow-schema.mjs && tsc --noEmit && vite build && node scripts/check-flow-editor-budget.mjs && node scripts/check-admin-console-budget.mjs",
     "test": "vitest run",
     "schema:export": "node --experimental-strip-types scripts/export-artifacts.ts",
     "format": "prettier --write .",

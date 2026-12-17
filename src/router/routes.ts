@@ -14,6 +14,7 @@ export type WorkspaceShell =
   | 'editor'
   | 'runtime'
   | 'appRoot'
+  | 'adminConsole'
   | 'login'
   | 'notFound';
 
@@ -63,8 +64,14 @@ export const ROUTES: readonly RouteDef[] = [
   { id: 'preview.page', pattern: '/:appId/preview/:pageId', kind: 'preview', mode: 'preview', shell: 'runtime', loader: 'preview', guards: ['validateAppId', 'validatePreviewToken'], params: ['appId', 'pageId'], canonical: true },
   { id: 'appAdmin.overview', pattern: '/:appId/admin', kind: 'admin', mode: 'admin', shell: 'application', loader: 'none', guards: ['validateAppId'], params: ['appId'], canonical: true },
   { id: 'appAdmin.settings', pattern: '/:appId/admin/settings', kind: 'admin', mode: 'admin', shell: 'application', loader: 'none', guards: ['validateAppId'], params: ['appId'], canonical: true },
-  { id: 'appAdmin.flowList', pattern: '/:appId/admin/flows', kind: 'admin', mode: 'admin', shell: 'notFound', loader: 'none', guards: ['validateAppId'], params: ['appId'], canonical: true },
-  { id: 'appAdmin.flow', pattern: '/:appId/admin/flows/:flowId', kind: 'admin', mode: 'admin', shell: 'notFound', loader: 'none', guards: ['validateAppId'], params: ['appId', 'flowId'], canonical: true },
+  // C6 数据后台（P4-SPEC-CONSOLE §3.1）：四条 canonical 新增 + 流程历史占位转实页。
+  // 全部 lazy 加载进 admin-console 独立 chunk（§7.2），不进运行时首屏预算。
+  { id: 'appAdmin.data', pattern: '/:appId/admin/data', kind: 'admin', mode: 'admin', shell: 'adminConsole', loader: 'none', guards: ['validateAppId'], params: ['appId'], canonical: true },
+  { id: 'appAdmin.dataModel', pattern: '/:appId/admin/data/:modelId', kind: 'admin', mode: 'admin', shell: 'adminConsole', loader: 'none', guards: ['validateAppId'], params: ['appId', 'modelId'], canonical: true },
+  { id: 'appAdmin.members', pattern: '/:appId/admin/members', kind: 'admin', mode: 'admin', shell: 'adminConsole', loader: 'none', guards: ['validateAppId'], params: ['appId'], canonical: true },
+  { id: 'appAdmin.connections', pattern: '/:appId/admin/connections', kind: 'admin', mode: 'admin', shell: 'adminConsole', loader: 'none', guards: ['validateAppId'], params: ['appId'], canonical: true },
+  { id: 'appAdmin.flowList', pattern: '/:appId/admin/flows', kind: 'admin', mode: 'admin', shell: 'adminConsole', loader: 'none', guards: ['validateAppId'], params: ['appId'], canonical: true },
+  { id: 'appAdmin.flow', pattern: '/:appId/admin/flows/:flowId', kind: 'admin', mode: 'admin', shell: 'adminConsole', loader: 'none', guards: ['validateAppId'], params: ['appId', 'flowId'], canonical: true },
   { id: 'appAdmin.permissions', pattern: '/:appId/admin/permissions', kind: 'admin', mode: 'admin', shell: 'notFound', loader: 'none', guards: ['validateAppId'], params: ['appId'], canonical: true },
   { id: 'appAdmin.ruleList', pattern: '/:appId/admin/rules', kind: 'admin', mode: 'admin', shell: 'notFound', loader: 'none', guards: ['validateAppId'], params: ['appId'], canonical: true },
   { id: 'appAdmin.rule', pattern: '/:appId/admin/rules/:ruleId', kind: 'admin', mode: 'admin', shell: 'notFound', loader: 'none', guards: ['validateAppId'], params: ['appId', 'ruleId'], canonical: true },

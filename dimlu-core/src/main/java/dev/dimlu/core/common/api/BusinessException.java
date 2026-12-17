@@ -64,6 +64,12 @@ public class BusinessException extends RuntimeException {
                 "data query declaration invalid", issues);
     }
 
+    /** P4-SPEC-CONSOLE §4.3（#43 导出）：预检超限 422，data={limit,total}（AC-CN-17 必带字段）。 */
+    public static BusinessException exportLimitExceeded(long limit, long total) {
+        return new BusinessException(ErrorCode.EXPORT_LIMIT_EXCEEDED,
+                ErrorCode.EXPORT_LIMIT_EXCEEDED.defaultMessage(), Map.of("limit", limit, "total", total));
+    }
+
     /** P3-SPEC §7.2（契约 C6）：编译门禁不可用（fail-closed），data 恒为空对象，不透传 node 侧细节。 */
     public static BusinessException compileGateUnavailable() {
         return new BusinessException(ErrorCode.COMPILE_GATE_UNAVAILABLE,

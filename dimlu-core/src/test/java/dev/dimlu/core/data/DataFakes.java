@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -33,9 +34,11 @@ public final class DataFakes {
         }
 
         @Override public List<DataRow> findPage(UUID appId, String modelId, List<Filter> filters,
-                                                String sortField, boolean sortDesc, int limit, long offset) {
-            Comparator<DataRow> cmp = Comparator.comparing(r -> field(r, sortField));
-            if (sortDesc) cmp = cmp.reversed();
+                                                String sortField, boolean sortDesc, boolean sortNumeric,
+                                                int limit, long offset) {
+            Comparator<DataRow> cmp = sortNumeric ? numericCmp(sortField, sortDesc)
+                    : Comparator.comparing(r -> field(r, sortField));
+            if (sortDesc && !sortNumeric) cmp = cmp.reversed();
             return data.stream()
                     .filter(r -> r.appId().equals(appId) && r.modelId().equals(modelId) && r.deletedAt() == null)
                     .filter(r -> matches(r, filters))
@@ -46,6 +49,14 @@ public final class DataFakes {
         @Override public long count(UUID appId, String modelId, List<Filter> filters) {
             return data.stream().filter(r -> r.appId().equals(appId) && r.modelId().equals(modelId)
                     && r.deletedAt() == null && matches(r, filters)).count();
+        }
+
+        /** #43 导出流读桩：与 findPage 同谓词同排序，逐行回调（语义一致，无全量缓存）。 */
+        @Override public void streamAll(UUID appId, String modelId, List<Filter> filters,
+                                        String sortField, boolean sortDesc, boolean sortNumeric,
+                                        Consumer<DataRow> consumer) {
+            findPage(appId, modelId, filters, sortField, sortDesc, sortNumeric, Integer.MAX_VALUE, 0)
+                    .forEach(consumer);
         }
 
         @Override public synchronized boolean casUpdate(UUID appId, UUID rowId, long expectedVersion, String json) {
@@ -74,6 +85,35 @@ public final class DataFakes {
                 return n == null ? "" : n.asText();
             } catch (Exception e) {
                 return "";
+            }
+        }
+
+        /**
+         * 数值序比较（镜像真实 SQL ::numeric + NULLS LAST，P4-SPEC-DATA §4.2 活规格澄清）：
+         * null/缺失沉底（asc/desc 一致）；非数值文本在 number 字段不可能经 API 写入（AC-DA-03），
+         * 出现即镜像 SQL cast 失败（显式失败，不兜底）。
+         */
+        private static Comparator<DataRow> numericCmp(String field, boolean desc) {
+            // 只反转非 null 值方向；null 无论 asc/desc 一律沉底（NULLS LAST，契约语义）
+            Comparator<Double> valueOrder = desc
+                    ? Comparator.<Double>naturalOrder().reversed()
+                    : Comparator.naturalOrder();
+            return Comparator.comparing((DataRow r) -> numericOrNull(r, field),
+                    Comparator.nullsLast(valueOrder));
+        }
+
+        private static Double numericOrNull(DataRow row, String field) {
+            JsonNode n;
+            try {
+                n = MAPPER.readTree(row.dataJson()).get(field);
+            } catch (Exception parseFailed) {
+                return null;
+            }
+            if (n == null || n.isNull()) return null;
+            try {
+                return Double.parseDouble(n.asText());
+            } catch (NumberFormatException castFailed) {
+                throw new IllegalStateException("numeric sort cast failed on non-numeric value: " + field);
             }
         }
 

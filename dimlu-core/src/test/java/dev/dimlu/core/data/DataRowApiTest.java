@@ -212,6 +212,41 @@ class DataRowApiTest {
         mvc.perform(delete("/api/v1/apps/{app}/data/orders/{row}", APP, rowId)).andExpect(status().isOk());
     }
 
+    /**
+     * sort 数值序（P4-SPEC-DATA §4.2 活规格澄清 2026-12-17，QA F-1 P1 补签）：
+     * number 字段按声明 type 走 ::numeric 数值序（文本序是缺陷语义）；asc/desc 一律 NULLS LAST；
+     * string 字段文本序不回归。
+     */
+    @Test
+    void numericFieldSortsByValueWithNullsLastAndStringSortUnchanged() throws Exception {
+        create("{\"data\":{\"name\":\"big\",\"amount\":100.5}}");
+        create("{\"data\":{\"name\":\"neg\",\"amount\":-2.5}}");
+        create("{\"data\":{\"name\":\"one\",\"amount\":1}}");
+        create("{\"data\":{\"name\":\"noAmount\"}}");
+
+        mvc.perform(get("/api/v1/apps/{app}/data/orders", APP).param("sort", "amount:desc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(4))
+                // NULLS LAST：null 沉底（缺陷形态 desc=[null,...] 已修）
+                .andExpect(jsonPath("$.data.items[0].data.name").value("big"))
+                .andExpect(jsonPath("$.data.items[1].data.amount").value(1))
+                .andExpect(jsonPath("$.data.items[2].data.amount").value(-2.5))
+                .andExpect(jsonPath("$.data.items[3].data.name").value("noAmount"));
+        mvc.perform(get("/api/v1/apps/{app}/data/orders", APP).param("sort", "amount:asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].data.amount").value(-2.5))
+                .andExpect(jsonPath("$.data.items[1].data.amount").value(1))
+                .andExpect(jsonPath("$.data.items[2].data.amount").value(100.5))
+                .andExpect(jsonPath("$.data.items[3].data.name").value("noAmount"));
+        // string 字段不回归：文本序（'big' < 'neg' < 'noAmount' < 'one'）
+        mvc.perform(get("/api/v1/apps/{app}/data/orders", APP).param("sort", "name:desc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].data.name").value("one"))
+                .andExpect(jsonPath("$.data.items[1].data.name").value("noAmount"))
+                .andExpect(jsonPath("$.data.items[2].data.name").value("neg"))
+                .andExpect(jsonPath("$.data.items[3].data.name").value("big"));
+    }
+
     @Test
     void filterEnumAndSizeLimitsAreEnforced() throws Exception {
         mvc.perform(post("/api/v1/apps/{app}/data/orders", APP).contentType(MediaType.APPLICATION_JSON)

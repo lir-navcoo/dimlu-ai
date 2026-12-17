@@ -3,6 +3,7 @@ package dev.dimlu.core.data.infra;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import org.springframework.stereotype.Repository;
 
@@ -41,15 +42,30 @@ public class DataRowRepositoryImpl implements DataRowRepository {
 
     @Override
     public List<DataRow> findPage(UUID appId, String modelId, List<Filter> filters,
-                                  String sortField, boolean sortDesc, int limit, long offset) {
+                                  String sortField, boolean sortDesc, boolean sortNumeric, int limit, long offset) {
         String sort = sortField == null || sortField.isBlank() ? "created_at" : sortField;
-        return mapper.selectPage(appId, modelId, filters, sort, sortDesc, limit, offset)
+        return mapper.selectPage(appId, modelId, filters, sort, sortDesc, sortNumeric, limit, offset)
                 .stream().map(DataRowRepositoryImpl::toDomain).toList();
     }
 
     @Override
     public long count(UUID appId, String modelId, List<Filter> filters) {
         return mapper.countPage(appId, modelId, filters);
+    }
+
+    /** #43：Cursor 流读（try-with-resources 保证关闭；回调异常即终止并关闭，§4.3 不缓存全量）。 */
+    @Override
+    public void streamAll(UUID appId, String modelId, List<Filter> filters,
+                          String sortField, boolean sortDesc, boolean sortNumeric, Consumer<DataRow> consumer) {
+        String sort = sortField == null || sortField.isBlank() ? "created_at" : sortField;
+        try (var cursor = mapper.streamExport(appId, modelId, filters, sort, sortDesc, sortNumeric)) {
+            for (DataRowDo d : cursor) {
+                consumer.accept(toDomain(d));
+            }
+        } catch (java.io.IOException streamClosed) {
+            // Cursor 关闭路径的受检 IO 信号（流读被终止）：按资源已静止处理，不伪装成功也不上抛
+            throw new IllegalStateException("export stream closed abnormally", streamClosed);
+        }
     }
 
     @Override

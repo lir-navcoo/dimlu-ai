@@ -42,11 +42,15 @@
         FROM data_rows
         WHERE app_id = #{appId} AND model_id = #{modelId} AND deleted_at IS NULL
         <include refid="filterSql"/>
+        <!-- sortNumeric（P4-SPEC-DATA §4.2 活规格澄清 2026-12-17）：number/integer 字段走 ::numeric
+             数值序（jsonb->> 纯文本序是缺陷语义）；asc/desc 一律显式 NULLS LAST（不依赖 PG 默认）。 -->
         ORDER BY <choose>
-            <when test="sortField == 'created_at' and sortDesc">created_at DESC</when>
-            <when test="sortField == 'created_at'">created_at ASC</when>
-            <when test="sortDesc">data -&gt;&gt; #{sortField} DESC</when>
-            <otherwise>data -&gt;&gt; #{sortField} ASC</otherwise>
+            <when test="sortField == 'created_at' and sortDesc">created_at DESC NULLS LAST</when>
+            <when test="sortField == 'created_at'">created_at ASC NULLS LAST</when>
+            <when test="sortNumeric and sortDesc">(data -&gt;&gt; #{sortField})::numeric DESC NULLS LAST</when>
+            <when test="sortNumeric">(data -&gt;&gt; #{sortField})::numeric ASC NULLS LAST</when>
+            <when test="sortDesc">data -&gt;&gt; #{sortField} DESC NULLS LAST</when>
+            <otherwise>data -&gt;&gt; #{sortField} ASC NULLS LAST</otherwise>
         </choose>, id DESC
         LIMIT #{limit} OFFSET #{offset}
     </select>
@@ -55,6 +59,24 @@
         SELECT count(*) FROM data_rows
         WHERE app_id = #{appId} AND model_id = #{modelId} AND deleted_at IS NULL
         <include refid="filterSql"/>
+    </select>
+
+    <!-- #43 导出流读（P4-SPEC-CONSOLE §4.3）：与 selectPage 同谓词同排序（白名单语义逐字一致），
+         无 LIMIT/OFFSET（全量语义）；fetchSize 流式拉取，软删行由 deleted_at IS NULL 永久排除。
+         排序语义随 selectPage 同批修正（::numeric / NULLS LAST）。 -->
+    <select id="streamExport" resultMap="rowMap" fetchSize="1000" resultSetType="FORWARD_ONLY">
+        SELECT id, tenant_id, app_id, model_id, data, version, created_at, updated_at, deleted_at
+        FROM data_rows
+        WHERE app_id = #{appId} AND model_id = #{modelId} AND deleted_at IS NULL
+        <include refid="filterSql"/>
+        ORDER BY <choose>
+            <when test="sortField == 'created_at' and sortDesc">created_at DESC NULLS LAST</when>
+            <when test="sortField == 'created_at'">created_at ASC NULLS LAST</when>
+            <when test="sortNumeric and sortDesc">(data -&gt;&gt; #{sortField})::numeric DESC NULLS LAST</when>
+            <when test="sortNumeric">(data -&gt;&gt; #{sortField})::numeric ASC NULLS LAST</when>
+            <when test="sortDesc">data -&gt;&gt; #{sortField} DESC NULLS LAST</when>
+            <otherwise>data -&gt;&gt; #{sortField} ASC NULLS LAST</otherwise>
+        </choose>, id DESC
     </select>
 
     <update id="casUpdate">

@@ -62,6 +62,8 @@ tags:
     description: C3 Webhook 凭据管理（仅用户态；secret sha256 单向、明文一次性）
   - name: Webhook Ingress
     description: C3 Webhook 入站面（独立 X-Hook-Secret 域，非 C7 凭据体系）
+  - name: Data Rows
+    description: C2 数据行 CRUD 与查询（#22-27 文档补签）+ C6 服务端 CSV 导出（#43 新契约）；仅用户态；key 态 404；env 模式 404
 
 paths:
   /apps:
@@ -196,7 +198,7 @@ paths:
       parameters: [{ $ref: "#/components/parameters/appId" }]
       responses:
         "200":
-          description: 当前草稿（ETag: "vN"）
+          description: "当前草稿（ETag: \"vN\"）"
           headers:
             ETag:
               schema: { type: string, example: '"v5"' }
@@ -874,7 +876,7 @@ paths:
         - $ref: "#/components/parameters/page"
         - $ref: "#/components/parameters/limit"
       responses:
-        "200": { description: 分页 {items:[{id,flowId,name,enabled,createdAt,lastRotatedAt}],...} }
+        "200": { description: "分页 {items:[{id,flowId,name,enabled,createdAt,lastRotatedAt}],...}" }
         "400": { $ref: "#/components/responses/ValidationFailed" }
     post:
       tags: [Flow Webhooks]
@@ -897,7 +899,7 @@ paths:
                 flowId: { type: string }
                 name: { type: string, minLength: 1, maxLength: 64 }
       responses:
-        "201": { description: 创建成功（{id, secret}，明文仅此一次） }
+        "201": { description: "创建成功（{id, secret}，明文仅此一次）" }
         "404": { description: app 不存在/越权 }
         "422": { description: flow 不存在/非 webhook 触发 }
 
@@ -1281,6 +1283,365 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  # ---- C2 数据行 CRUD（#22-27 文档债补签：只登记 DataRowController 已实现语义，不改契约字段）----
+  # ---- C6 服务端导出（#43 新契约，P4-SPEC-CONSOLE §4.3）----
+  /apps/{appId}/data/{modelId}:
+    post:
+      tags: [Data Rows]
+      summary: 创建数据行（#22，data:write）
+      description: |
+        仅 jwt 用户态（env 模式数据面不可用 404；key 态由开放面门 404）。写入只认当前 active release
+        已发布模型（草稿态 422 DATA_QUERY_INVALID）；字段按模型声明白名单校验（只含已声明字段）。
+        无幂等键：重试产生两行（业务语义为「新建」，客户端自行去重）。
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - name: modelId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { type: object, description: 行内容（键 = 模型声明字段；字符串 ≤8KB、数组/对象 ≤64KB，超限 422 不截断） }
+      responses:
+        "201":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string, format: uuid }
+                          version: { type: integer }
+                          createdAt: { type: string, format: date-time }
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    get:
+      tags: [Data Rows]
+      summary: 数据行分页列表（#23，data:read）
+      description: |
+        filter 白名单表达式（可重复参数）：field:eq:值 / field:contains:值 / field:gt:值，
+        操作符按字段 type 限定（contains 仅 string、gt 仅 number/integer，gt 值须数字字面量），
+        多条件 AND；字段未声明或操作符不匹配 → 400，不静默忽略（显式失败纪律）。
+        sort 单字段 field:asc|desc（缺省 created_at:desc）；limit ≤100 越界 400 不 clamp。
+        软删行（deleted_at 非空）永不返回。
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/limit"
+        - name: filter
+          in: query
+          schema: { type: array, items: { type: string } }
+          description: 白名单表达式 field:op:value（多条件 AND）
+        - name: sort
+          in: query
+          schema: { type: string, example: "amount:desc" }
+      responses:
+        "200":
+          description: 分页结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/DataRowPage" }
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /apps/{appId}/data/{modelId}/{rowId}:
+    get:
+      tags: [Data Rows]
+      summary: 数据行详情（#24，data:read）
+      description: 响应带 ETag "v<version>"（乐观锁凭据）；跨模型 rowId 统一 404（防探测）。
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - name: modelId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: rowId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: 行详情（ETag "v<version>"）
+          headers:
+            ETag:
+              schema: { type: string, example: '"v3"' }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/DataRow" }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Data Rows]
+      summary: 更新数据行（#25，data:write；If-Match CAS）
+      description: |
+        乐观锁 CAS：If-Match 与当前 version 不符 → 409 + currentVersion，服务端绝不自动覆盖/合并。
+        成功 version 递增并回 ETag。
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - name: modelId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: rowId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: If-Match
+          in: header
+          required: true
+          schema: { type: string, example: '"v3"' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { type: object }
+      responses:
+        "200":
+          description: 更新成功（ETag "v<新 version>"）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string, format: uuid }
+                          version: { type: integer }
+                          updatedAt: { type: string, format: date-time }
+        "409":
+          $ref: "#/components/responses/RevisionConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [Data Rows]
+      summary: 删除数据行（#26，data:write；软删）
+      description: 置 deleted_at（软删）；重复删除第二次 404（重试安全，无二次副作用）。
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - name: modelId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: rowId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: 软删成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string, format: uuid }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /apps/{appId}/data/query:
+    post:
+      tags: [Data Rows]
+      summary: 统一查询（#27，data:read；自建模型 + SQL 模板 + HTTP 三执行器）
+      description: |
+        {transportId, input} → {rows, total?, truncated, source}。transportId 解析到当前 active
+        release bundle 的 dimlu:connections queries 声明。执行预算逐层递减（E11）：查询 5s →
+        外部 DB/HTTP 3s；行数上限 1000，truncated=true 显式标记截断（不静默截断）；
+        外部不可达 503 STORAGE_UNSUPPORTED；外部 HTTP 响应体 ≤2MB；SSRF allowlist 空 = 全拒。
+        mutation 指向外部连接 → 422（无写外部数据源端点）。
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [transportId]
+              properties:
+                transportId: { type: string }
+                input: { type: object }
+      responses:
+        "200":
+          description: "查询结果（truncated=true 表示截断；source: model|sql|http）"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [rows, truncated, source]
+                        properties:
+                          rows:
+                            type: array
+                            items: { type: object }
+                          total: { type: integer, nullable: true }
+                          truncated: { type: boolean }
+                          source: { type: string, enum: [model, sql, http] }
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          description: 外部数据源不可达（STORAGE_UNSUPPORTED）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          unsupportedOperations:
+                            type: array
+                            items: { type: string }
+
+  /apps/{appId}/data/{modelId}/export:
+    get:
+      tags: [Data Rows]
+      summary: 服务端 CSV 导出（#43，data:export；P4-SPEC-CONSOLE §4.3）
+      description: |
+        同步流式导出（200 text/csv; charset=utf-8，UTF-8 BOM，Content-Disposition attachment）：
+        服务端 JDBC fetchSize 流读 + OutputStream 直写，不缓存全量（无临时文件/无内存堆积）。
+        执行预算 8s（Controller 层，无外部依赖故高于 #27 查询的 5s）：中途超时/断连 = 客户端
+        拿到不完整文件——X-Dimlu-Export-Total 供下载方核对行数一致性，不一致即提示重试
+        （流式无原子性可检测化，不伪装成功）。
+        行数上限 50,000（独立契约值，#27 的 1000 行不适用导出）：执行前 SELECT count 预检，
+        超限 422 EXPORT_LIMIT_EXCEEDED {limit,total}，在任何字节写出之前拒绝（无半截文件）。
+        filter/sort 逐字复用 #23 白名单语义（非法组合 400 不静默忽略）；无分页参数
+        （导出 = 全量语义，page/limit 出现即 400）；软删行永不导出；草稿态模型不可导出
+        （与写入同源：只认当前 active release，422）。无幂等键需求（GET 读幂等）；
+        不纳入 C7 开放面（key 态 404，与 #22-27 同界）。
+        CSV 正确性（服务端单一权威，前端零转义）：列集 = 模型声明字段（按声明序）+ id/createdAt/
+        updatedAt；RFC 4180 转义（引号/逗号/换行）；公式注入防护 = 值以 =/+/-/@/Tab 开头加 '
+        前缀（OWASP CSV 注入基线）；JSON 型字段序列化紧凑 JSON 字符串。
+        审计：用户态日志专用字段（requestId/主体/modelId/rowCount/耗时，不含行内容），
+        不进 C7 api_write_audit。
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - name: modelId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: filter
+          in: query
+          schema: { type: array, items: { type: string } }
+          description: 白名单表达式 field:op:value（语义与 #23 逐字一致）
+        - name: sort
+          in: query
+          schema: { type: string, example: "createdAt:asc" }
+      responses:
+        "200":
+          description: 流式 CSV（filename = "<modelId>-<yyyymmdd>.csv"；X-Dimlu-Export-Total = 本次导出预期行数）
+          headers:
+            Content-Disposition:
+              schema: { type: string, example: 'attachment; filename="orders-20261217.csv"' }
+            X-Dimlu-Export-Total:
+              schema: { type: integer }
+              description: 预检计数；下载完成后核对 CSV 行数与此值一致，不一致即导出不完整（重试）
+          content:
+            text/csv:
+              schema: { type: string, description: RFC 4180 CSV（UTF-8 BOM 开头；首行表头） }
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: |
+            EXPORT_LIMIT_EXCEEDED（422，data={limit,total}，limit=50000）或 DATA_QUERY_INVALID
+            （422，模型未发布；data={issues}）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          limit: { type: integer, description: 行数上限（50000） }
+                          total: { type: integer, description: 预检计数 }
+                          issues:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                path: { type: string }
+                                code: { type: string }
+                                message: { type: string }
+
 components:
   securitySchemes:
     bearerJwt:
@@ -1551,3 +1912,23 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/Connection"
+
+    # ---- C2 数据行（#22-27 文档补签）----
+    DataRow:
+      type: object
+      description: 数据行视图（data 键 = 模型声明字段；version 为乐观锁凭据，ETag "v<version>" 同源）
+      properties:
+        id: { type: string, format: uuid }
+        data: { type: object }
+        version: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    DataRowPage:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/DataRow"

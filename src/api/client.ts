@@ -24,6 +24,12 @@ export const API_ERROR_CODES = [
   'INTERNAL_ERROR',
   'UNAUTHENTICATED',
   'FORBIDDEN',
+  // P4-SPEC-DATA §4.4：数据模型/查询声明非法（422，data={issues}）；C6 console 消费 #27 就地标注。
+  'DATA_QUERY_INVALID',
+  // P1-SPEC §4.4：限流超限（429，data={limit,resetAt,scope}）；console #28 手动触发消费。
+  'RATE_LIMITED',
+  // P4-SPEC-CONSOLE §4.3 #43：导出行数超上限（422，data={limit,total}），预检拒绝不流半截。
+  'EXPORT_LIMIT_EXCEEDED',
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];

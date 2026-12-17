@@ -14,6 +14,9 @@ public enum ErrorCode {
     STORAGE_UNSUPPORTED(503, "对象存储必需操作不可用"),
     // P4-SPEC-DATA §4.4：数据模型/查询声明非法（422）；data={issues:[{path,code,message}]}
     DATA_QUERY_INVALID(422, "数据模型或查询声明不合法"),
+    // P4-SPEC-CONSOLE §4.3（#43 导出）：预检计数超上限（422），data={limit,total}；
+    // 显式失败纪律——不流半截，拒绝发生在任何字节写出之前（AC-CN-17）。
+    EXPORT_LIMIT_EXCEEDED(422, "导出行数超上限"),
     // P4-SPEC §4.4（契约 C5）：key 维度读写分设限流超限（429），data={limit,resetAt,scope}；
     // 响应由 ApiKeyOpenApiGate 写出并附带 Retry-After 头（E38，resetAt 到窗口边界）。
     RATE_LIMITED(429, "rate limit exceeded"),

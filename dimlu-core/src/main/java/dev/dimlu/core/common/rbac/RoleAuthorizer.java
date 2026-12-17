@@ -68,7 +68,7 @@ public class RoleAuthorizer {
         }
     }
 
-    /** 权限点封闭枚举（18 个，§4.1 + P4-SPEC-INTEGRATION §6：connection:read/manage 本文件矩阵增行；
+    /** 权限点封闭枚举（19 个，§4.1 + P4-SPEC-INTEGRATION §6 + P4-SPEC-CONSOLE §4.3；
      * 新增须回对应 Spec 签发）。wire 值用于 403 data.permission。 */
     public enum PermissionPoint {
         APP_MANAGE("app:manage"),
@@ -83,6 +83,9 @@ public class RoleAuthorizer {
         APIKEY_MANAGE("apikey:manage"),
         DATA_WRITE("data:write"),
         DATA_READ("data:read"),
+        // P4-SPEC-CONSOLE §4.3：导出 = 批量外泄通道（一键全表），风险等级与逐页浏览不同，
+        // 独立权限点让授权矩阵可精确收放（admin/editor 可导，viewer N）——矩阵 18→19
+        DATA_EXPORT("data:export"),
         FLOW_RUN("flow:run"),
         FLOW_READ("flow:read"),
         WEBHOOK_MANAGE("webhook:manage"),
@@ -118,6 +121,8 @@ public class RoleAuthorizer {
         m.put(PermissionPoint.APIKEY_MANAGE, EnumSet.of(Role.ADMIN));
         m.put(PermissionPoint.DATA_WRITE, EnumSet.of(Role.ADMIN, Role.EDITOR));
         m.put(PermissionPoint.DATA_READ, EnumSet.of(Role.ADMIN, Role.EDITOR, Role.VIEWER));
+        // P4-SPEC-CONSOLE §4.3：data:export app 域 editor+（viewer 一键全表导出被否，AC-CN-18）
+        m.put(PermissionPoint.DATA_EXPORT, EnumSet.of(Role.ADMIN, Role.EDITOR));
         m.put(PermissionPoint.FLOW_RUN, EnumSet.of(Role.ADMIN, Role.EDITOR));
         m.put(PermissionPoint.FLOW_READ, EnumSet.of(Role.ADMIN, Role.EDITOR, Role.VIEWER));
         m.put(PermissionPoint.WEBHOOK_MANAGE, EnumSet.of(Role.ADMIN));

@@ -155,6 +155,7 @@ export type WorkspaceState =
   | 'applications'
   | 'editor'
   | 'appRoot'
+  | 'adminConsole'
   | 'login';
 
 export function workspaceState(match: RouteMatch): WorkspaceState {
@@ -162,6 +163,7 @@ export function workspaceState(match: RouteMatch): WorkspaceState {
   if (match.id === 'error.notFound') return 'editor';
   if (match.shell === 'login') return 'login'; // P2-SPEC-JWT §6.3 登录页占位转正
   if (match.shell === 'appRoot') return 'appRoot';
+  if (match.shell === 'adminConsole') return 'adminConsole'; // C6 数据后台（P4-SPEC-CONSOLE §3.1）
   if (
     match.shell === 'runtime' ||
     match.shell === 'application' ||
