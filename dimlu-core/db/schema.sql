@@ -296,8 +296,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_data_row_tenant_id ON data_rows (tenant_id,
 CREATE INDEX        IF NOT EXISTS idx_data_rows_scope   ON data_rows (tenant_id, app_id, model_id, created_at DESC);
 CREATE INDEX        IF NOT EXISTS idx_data_rows_gin     ON data_rows USING GIN (data jsonb_path_ops);
 
--- 12) data_connections 外部连接声明（P4-SPEC-DATA §2.4，Expand 2026-12-14）
+-- 12) data_connections 外部连接声明（P4-SPEC-DATA §2.4，Expand 2026-12-14；C5 补签 Expand 2026-12-16）
 --   credential_env 只存环境变量名（^DIMLU_C2_[A-Z0-9_]+$）；凭据值永不入 DB/schema/bundle/日志（§2.4/C4）。
+--   C5 凭据加密列（P4-SPEC-INTEGRATION §15.2 补签）：credential_cipher 可空列，双轨互斥
+--   （num_nonnulls = 1：env 引用与加密列单来源）；明文永不落库，只存 v1.<nonce_b64>.<ciphertext_b64>
+--   密文（AES-256-GCM，AAD 绑定 tenant|app|connection）。credential_env 放宽为可空（加密行无 env 引用）。
 --   回滚（仅本地/测试）：DROP TABLE data_connections;
 CREATE TABLE IF NOT EXISTS data_connections (
     id            uuid    PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -306,17 +309,30 @@ CREATE TABLE IF NOT EXISTS data_connections (
     name          text    NOT NULL,
     kind          text    NOT NULL,
     endpoint      text    NOT NULL,
-    credential_env text   NOT NULL,
+    credential_env text   NULL,
+    credential_cipher text NULL,
     created_by    uuid    NOT NULL,
     created_at    timestamptz NOT NULL DEFAULT now(),
     updated_at    timestamptz NOT NULL DEFAULT now(),
     deleted_at    timestamptz NULL,
     CONSTRAINT ck_conn_kind CHECK (kind IN ('postgres','http')),
-    CONSTRAINT ck_conn_env  CHECK (credential_env ~ '^DIMLU_C2_[A-Z0-9_]+$'),
+    CONSTRAINT ck_conn_env  CHECK (credential_env IS NULL OR credential_env ~ '^DIMLU_C2_[A-Z0-9_]+$'),
+    CONSTRAINT ck_conn_cred_exclusive CHECK (num_nonnulls(credential_env, credential_cipher) = 1),
     CONSTRAINT fk_conn_app FOREIGN KEY (tenant_id, app_id) REFERENCES app (tenant_id, id)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_conn_tenant_id ON data_connections (tenant_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_conn_app_name  ON data_connections (tenant_id, app_id, name) WHERE deleted_at IS NULL;
+
+--   存量库变更登记（C5 Expand-only，AC-INT-01：零新表、既有列/约束语义不变、存量行零迁移）：
+--     备份 → 下列 3 条幂等 ALTER（P4-SPEC-INTEGRATION §15.2）→ 校验：
+--       既有行数不变、全部 credential_env 非空（num_nonnulls = 1 天然满足）。
+--     DROP NOT NULL 为 Expand-safe（旧代码读 NOT NULL 列不受影响）；互斥 CHECK 对存量 env 行恒真。
+--     回滚（仅本地/测试）：DROP COLUMN credential_cipher;
+--     ALTER TABLE data_connections ADD COLUMN IF NOT EXISTS credential_cipher text NULL;
+--     ALTER TABLE data_connections ALTER COLUMN credential_env DROP NOT NULL;
+--     ALTER TABLE data_connections DROP CONSTRAINT IF EXISTS ck_conn_cred_exclusive;
+--     ALTER TABLE data_connections ADD CONSTRAINT ck_conn_cred_exclusive
+--       CHECK (num_nonnulls(credential_env, credential_cipher) = 1);
 
 -- 13) flow_webhooks Webhook 入站凭据表（P4-SPEC-ORCHESTRATION §8.2，Expand 2026-12-15）
 -- 存量库变更登记（§9，沿用手工 DDL + 惯例，无迁移工具）：

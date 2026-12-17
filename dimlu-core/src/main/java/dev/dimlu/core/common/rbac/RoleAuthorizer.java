@@ -68,7 +68,8 @@ public class RoleAuthorizer {
         }
     }
 
-    /** 权限点封闭枚举（16 个，§4.1；新增须回 P4-SPEC-RBAC 签发）。wire 值用于 403 data.permission。 */
+    /** 权限点封闭枚举（18 个，§4.1 + P4-SPEC-INTEGRATION §6：connection:read/manage 本文件矩阵增行；
+     * 新增须回对应 Spec 签发）。wire 值用于 403 data.permission。 */
     public enum PermissionPoint {
         APP_MANAGE("app:manage"),
         APP_READ("app:read"),
@@ -85,7 +86,10 @@ public class RoleAuthorizer {
         FLOW_RUN("flow:run"),
         FLOW_READ("flow:read"),
         WEBHOOK_MANAGE("webhook:manage"),
-        USER_MANAGE("user:manage");
+        USER_MANAGE("user:manage"),
+        // P4-SPEC-INTEGRATION §6.1：连接管理面（app 域；read 三值 / manage admin only）
+        CONNECTION_READ("connection:read"),
+        CONNECTION_MANAGE("connection:manage");
 
         private final String wire;
 
@@ -118,6 +122,10 @@ public class RoleAuthorizer {
         m.put(PermissionPoint.FLOW_READ, EnumSet.of(Role.ADMIN, Role.EDITOR, Role.VIEWER));
         m.put(PermissionPoint.WEBHOOK_MANAGE, EnumSet.of(Role.ADMIN));
         m.put(PermissionPoint.USER_MANAGE, EnumSet.of(Role.ADMIN));
+        // P4-SPEC-INTEGRATION §6.1：connection:read 三值（编辑器起草 transport/流程依赖）；
+        // connection:manage admin only（出站面 + secret 治理同级，对齐 webhook:manage 先例）
+        m.put(PermissionPoint.CONNECTION_READ, EnumSet.of(Role.ADMIN, Role.EDITOR, Role.VIEWER));
+        m.put(PermissionPoint.CONNECTION_MANAGE, EnumSet.of(Role.ADMIN));
         return java.util.Collections.unmodifiableMap(m);
     }
 

@@ -36,6 +36,7 @@ public class DimluProperties {
     private Storage storage = new Storage();
     private Auth auth = new Auth();
     private Data data = new Data();
+    private Credentials credentials = new Credentials();
 
     public UUID getTenantId() { return tenantId; }
     public void setTenantId(UUID tenantId) { this.tenantId = tenantId; }
@@ -59,6 +60,8 @@ public class DimluProperties {
     public void setAuth(Auth auth) { this.auth = auth; }
     public Data getData() { return data; }
     public void setData(Data data) { this.data = data; }
+    public Credentials getCredentials() { return credentials; }
+    public void setCredentials(Credentials credentials) { this.credentials = credentials; }
 
     public static class Compile {
         private String mode = "structural";
@@ -140,5 +143,18 @@ public class DimluProperties {
         public void setMode(String mode) { this.mode = mode; }
         public String getHttpAllowlist() { return httpAllowlist; }
         public void setHttpAllowlist(String httpAllowlist) { this.httpAllowlist = httpAllowlist; }
+    }
+
+    /** C5 凭据主密钥（P4-SPEC-INTEGRATION §15.1）：启动 fail-fast 校验在 CredentialVault（E18）。 */
+    public static class Credentials {
+        /** DIMLU_C2_CREDENTIALS_MASTER_KEY：32 字节 base44/hex；缺失/非法启动失败指名（CredentialVault）。 */
+        private String masterKey = "";
+        /** DIMLU_C2_CREDENTIALS_MASTER_KEY_PREVIOUS：轮换窗口旧钥（可选，缺省无，§15.6）。 */
+        private String masterKeyPrevious = "";
+
+        public String getMasterKey() { return masterKey; }
+        public void setMasterKey(String masterKey) { this.masterKey = masterKey; }
+        public String getMasterKeyPrevious() { return masterKeyPrevious; }
+        public void setMasterKeyPrevious(String masterKeyPrevious) { this.masterKeyPrevious = masterKeyPrevious; }
     }
 }

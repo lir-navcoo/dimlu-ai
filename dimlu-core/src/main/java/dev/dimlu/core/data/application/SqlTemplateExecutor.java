@@ -27,7 +27,7 @@ import dev.dimlu.core.common.json.StructuralValidator.Issue;
 /**
  * 外部 Postgres 只读查询执行器（P4-SPEC-DATA §2.4/§4.3/§8）：只接受单条 SELECT 模板，
  * :param 占位绑定（PreparedStatement）、禁 ${}/多语句/DDL/DML（parser + 关键字双闸），
- * 凭据从 credential_env 指向的环境变量读取（值永不入日志/DB/schema/bundle），
+ * 凭据值由 ConnectionCredentialResolver 双轨解析后传入（env/加密列，§15.3；值永不入日志），
  * 查询 3s 超时 + 最多 1001 行（1000 上限 + 截断标记，Service 层裁断）。
  */
 @Component
@@ -43,19 +43,24 @@ public class SqlTemplateExecutor {
         DriverManager.setLoginTimeout(3); // 外部 DB 连接预算 3s（§4.3）
     }
 
-    /** 返回最多 1001 行（调用方按 1000 截断）；模板非法 422，凭据缺失/不可达 503（AC-DA-06/08）。 */
+    /** 返回最多 1001 行（调用方按 1000 截断）；模板非法 422，不可达 503（AC-DA-06/08）。
+     *  C5 双轨（§15.3）：凭据值由 ConnectionCredentialResolver 解析（env/加密列），以 Supplier
+     *  惰性传入（解析点与既有 env 读取点逐字节同位——allowlist/模板校验先行语义不变），
+     *  值只进 JDBC 连接参数，绝不入日志（connectionRef 只指名连接，E16）。 */
     public List<Map<String, Object>> execute(String template, JsonNode input,
-                                             String credentialEnv, String endpoint) {
+                                             java.util.function.Supplier<String> credential,
+                                             String endpoint, String connectionRef) {
         String sql = validateTemplate(template);
         StringBuilder bound = new StringBuilder();
         List<String> names = new ArrayList<>();
         replacePlaceholders(sql, bound, names);
         JsonNode params = input == null ? null : input.path("params");
         if (params == null || !params.isObject()) params = input; // 兼容 input 直接给参数（#27 input:{...}）
-        String credentials = System.getenv(credentialEnv);
+        String credentials = credential.get();
         if (credentials == null || credentials.isBlank()) {
+            // 防御分支：解析器已 fail-fast；此处为直接调用兜底（不回显值）
             throw DataModelResolver.issue("/credentialEnv", "connection.missing",
-                    "credential env not set: " + credentialEnv);
+                    "credential not resolvable for connection: " + connectionRef);
         }
         String url = jdbcUrl(credentials, endpoint);
         try (java.sql.Connection conn = DriverManager.getConnection(url);
@@ -73,7 +78,7 @@ public class SqlTemplateExecutor {
             throw e;
         } catch (Exception e) {
             // 只记异常类型与连接引用名，不记 URL/凭据/SQL 值（E16）
-            log.warn("data_sql_query_failed credentialEnv={} cause={}", credentialEnv,
+            log.warn("data_sql_query_failed connection={} cause={}", connectionRef,
                     e.getClass().getSimpleName());
             throw new BusinessException(dev.dimlu.core.common.api.ErrorCode.STORAGE_UNSUPPORTED,
                     "data source unavailable", Map.of("issues", List.of(

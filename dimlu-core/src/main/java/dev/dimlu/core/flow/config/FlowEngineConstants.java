@@ -37,4 +37,10 @@ public final class FlowEngineConstants {
 
     /** 查询步骤结果变量保留行数上限（§5.5 敏感内容纪律：变量只存摘要与有限行集）。 */
     public static final int QUERY_VARIABLE_MAX_ROWS = 100;
+
+    /** notifyWebhook 请求体上限（P4-SPEC-INTEGRATION §4.2：16KB 编译期校验 + 运行期兜底）。 */
+    public static final int WEBHOOK_BODY_MAX_BYTES = 16 * 1024;
+
+    /** notifyWebhook 响应体上限（§4.2：≤64KB 丢弃不存，只记 status 到流程摘要，E16）。 */
+    public static final int WEBHOOK_RESPONSE_MAX_BYTES = 64 * 1024;
 }

@@ -13,18 +13,20 @@ import type {
   Flow,
   ForEachStep,
   LiteralOrPath,
+  NotifyWebhookStep,
   QueryStep,
   Step,
   UpdateRowStep,
 } from './flow-model';
 
-/** 白名单 delegate（§5.3 固定集合——翻译器只产出这五个 bean 引用）。 */
+/** 白名单 delegate（§5.3 固定集合 + C5 §4.5 第 6 bean 扩签，P4-SPEC-INTEGRATION 签发——翻译器只产出这六个 bean 引用）。 */
 export const DELEGATE_BEANS = [
   'flowQueryDelegate',
   'flowCreateRowDelegate',
   'flowUpdateRowDelegate',
   'flowDeleteRowDelegate',
   'flowConditionDelegate',
+  'flowNotifyWebhookDelegate',
 ] as const;
 
 const DEFINITIONS_NS = 'http://dimlu.dev/flow/bpmn';
@@ -119,6 +121,23 @@ function translateDeleteRow(step: DeleteRowStep, flowId: string): string {
 }
 
 /**
+ * C5 notifyWebhook（§4.5）：服务任务 + 第 6 bean；参数经 stepJson 冻结。
+ * 与其余动作不同：flowable:failedJobRetryTimeCycle = R0/PT0S（引擎作业级零重试）——
+ * §4.4 幂等声明「不可安全重试（外部副作用）」要求压过 C3 §15 H 引擎默认 3 次重试，
+ * 保证 at-most-once（失败 run 立即终止，不重复 POST 外部端点）。
+ */
+function translateNotifyWebhook(step: NotifyWebhookStep, flowId: string): string {
+  const inner =
+    `<flowable:failedJobRetryTimeCycle>R0/PT0S</flowable:failedJobRetryTimeCycle>` +
+    `<flowable:field name="${FIELD_STEP_JSON}"><flowable:string><![CDATA[${cdata(stepJson(step as unknown as Record<string, unknown>, flowId, 'notifyWebhook'))}]]></flowable:string></flowable:field>`;
+  return (
+    `<serviceTask id="${esc(step.id)}" name="${esc(step.id)}" flowable:delegateExpression="\${flowNotifyWebhookDelegate}" flowable:async="true">` +
+    `<extensionElements>${inner}</extensionElements>` +
+    `</serviceTask>`
+  );
+}
+
+/**
  * condition：serviceTask（flowConditionDelegate 求值）→ 排他网关（路由标记引用 gate_&lt;id&gt; 变量）。
  * endId = onFalse（skipRest）落点：主链为主流程终点，forEach body 为 body 终点（§3.2）。
  */
@@ -184,6 +203,8 @@ function translateBodyStep(step: BodyStep, flowId: string, target: string, endId
       return translateDeleteRow(step, flowId);
     case 'condition':
       return translateCondition(step, flowId, target, endId);
+    case 'notifyWebhook':
+      return translateNotifyWebhook(step, flowId);
     default: {
       const exhaustive: never = step;
       void exhaustive;
@@ -207,6 +228,8 @@ function translateStep(step: Step, flowId: string, target: string): string {
       return translateCondition(step, flowId, target, '__flow_end');
     case 'forEach':
       return translateForEach(step, flowId, target);
+    case 'notifyWebhook':
+      return translateNotifyWebhook(step, flowId);
     default: {
       const exhaustive: never = step;
       void exhaustive;

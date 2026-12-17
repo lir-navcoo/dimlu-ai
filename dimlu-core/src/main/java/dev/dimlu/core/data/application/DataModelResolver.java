@@ -93,7 +93,7 @@ public class DataModelResolver {
                     if (connectionId.equals(c.path("id").asText())) {
                         return new DataConnection(null, appId, c.path("name").asText(),
                                 c.path("kind").asText(), c.path("endpoint").asText(),
-                                c.path("credentialEnv").asText(), null, null, null, null);
+                                c.path("credentialEnv").asText(), null, null, null, null, null);
                     }
                 }
             }

@@ -26,8 +26,10 @@ import dev.dimlu.core.data.application.DataRowValidator;
 import dev.dimlu.core.data.application.DataSchemaValidator;
 import dev.dimlu.core.data.application.HttpQueryExecutor;
 import dev.dimlu.core.data.application.SqlTemplateExecutor;
+import dev.dimlu.core.data.application.ConnectionCredentialResolver;
 import dev.dimlu.core.data.domain.DataConnection;
 import dev.dimlu.core.data.port.DataConnectionRepository;
+import dev.dimlu.core.common.vault.CredentialVault;
 
 /**
  * 统一查询 #27 与执行期防护（P4-SPEC-DATA §4.3/§8 / AC-DA-06/07）：
@@ -56,8 +58,12 @@ class DataQueryTest {
                 new FakeConnections());
         DataRowService rowService = new DataRowService(rows, resolver, new DataRowValidator(), apps);
         sql = new SqlTemplateExecutor();
+        DimluProperties vaultProps = new DimluProperties();
+        vaultProps.getCredentials().setMasterKey(
+                "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="); // 测试固定主密钥（base64，非生产值）
         service = new DataQueryService(resolver, documents, rowService, sql,
-                new HttpQueryExecutor(dataGuard("")), apps); // allowlist 空 = 全拒
+                new HttpQueryExecutor(dataGuard("")), apps,
+                new ConnectionCredentialResolver(new CredentialVault(vaultProps))); // allowlist 空 = 全拒
         dev.dimlu.core.common.context.TenantContext.set(TENANT, USER, "req-query");
     }
 
@@ -93,6 +99,13 @@ class DataQueryTest {
         @Override public java.util.Optional<DataConnection> findByAppAndId(UUID appId, UUID id) {
             return java.util.Optional.empty();
         }
+        // C5 管理面方法：#27 查询链不触达，空实现（存在性由上述点查承担）
+        @Override public java.util.List<DataConnection> listByApp(UUID appId, String kind, long o, int l) {
+            return java.util.List.of();
+        }
+        @Override public long countByApp(UUID appId, String kind) { return 0; }
+        @Override public boolean softDelete(UUID appId, UUID id) { return false; }
+        @Override public boolean updateRow(DataConnection c) { return false; }
     }
 
     private void seed(int count) {
@@ -139,10 +152,11 @@ class DataQueryTest {
     @Test
     void sqlCredentialMissingFailsFastAtQueryTime() {
         // DIMLU_C2_TEST_PG 未配置 -> 查询期 422/503 指名字段，不启动连接（AC-DA-08）
+        // C5 双轨后凭据缺失由 ConnectionCredentialResolver 查询期 fail-fast（AC-DA-08 语义不变）
         assertThatThrownBy(() -> sql.execute("SELECT name FROM orders WHERE name = :name",
-                MAPPER.readTree("{\"name\":\"n1\"}"), "DIMLU_C2_TEST_PG", "jdbc:postgresql://127.0.0.1:1/x"))
+                MAPPER.readTree("{\"name\":\"n1\"}"), () -> "", "jdbc:postgresql://127.0.0.1:1/x", "pg1"))
                 .isInstanceOf(BusinessException.class)
-                .satisfies(e -> assertThat(((BusinessException) e).data().toString()).contains("DIMLU_C2_TEST_PG"));
+                .satisfies(e -> assertThat(((BusinessException) e).data().toString()).contains("pg1"));
     }
 
     @Test

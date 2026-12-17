@@ -92,6 +92,12 @@ dimlu:
   data:
     mode: ${DIMLU_C2_DATA_MODE:demo}
     http-allowlist: ${DIMLU_C2_HTTP_ALLOWLIST:}
+  # P4-SPEC-INTEGRATION §15.1：凭据主密钥（平台级配置，启动 fail-fast 在 CredentialVault，E18）。
+  # 32 字节 base64（44 字符）或 hex（64 字符）严格解析，不生成默认值、不入仓不入日志（E07/E16）。
+  # previous 为轮换窗口旧钥（§15.6，可选；重加密完成前保留，runbook 负责关窗）。
+  credentials:
+    master-key: ${DIMLU_C2_CREDENTIALS_MASTER_KEY:}
+    master-key-previous: ${DIMLU_C2_CREDENTIALS_MASTER_KEY_PREVIOUS:}
   # bundle HMAC 签名密钥（§6.4 / ADR-0005 / AC-30）
   # 三个 env 属部署契约：kid 必填且格式受限；accepted 缺省 {}；均不得写入明文默认值。
   signing-active-kid: ${DIMLU_P1_SIGNING_ACTIVE_KID}

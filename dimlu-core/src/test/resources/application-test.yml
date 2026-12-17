@@ -40,6 +40,11 @@ dimlu:
   signing-accepted-keys: "{}"
   # 测试上下文无真实 PG；覆盖检查逻辑由 SigningKeyRing 单元测试直接验证。
   signing-coverage-check-on-startup: false
+  # C5 凭据主密钥：测试固定值（base64，"0123456789abcdef" ×2，非生产密钥；CredentialVault 单测
+  # 另行覆盖缺失/非法/双钥窗口分支）。
+  credentials:
+    master-key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+    master-key-previous: ""
   compile:
     mode: structural
   storage:

@@ -79,7 +79,10 @@ class RoleAuthorizerMatrixTest {
                 Map.entry(RoleAuthorizer.PermissionPoint.FLOW_RUN, "y"),
                 Map.entry(RoleAuthorizer.PermissionPoint.FLOW_READ, "y"),
                 Map.entry(RoleAuthorizer.PermissionPoint.WEBHOOK_MANAGE, "y"),
-                Map.entry(RoleAuthorizer.PermissionPoint.USER_MANAGE, "y"));
+                Map.entry(RoleAuthorizer.PermissionPoint.USER_MANAGE, "y"),
+                // P4-SPEC-INTEGRATION §6.1：connection:read 三值 / connection:manage admin only
+                Map.entry(RoleAuthorizer.PermissionPoint.CONNECTION_READ, "y"),
+                Map.entry(RoleAuthorizer.PermissionPoint.CONNECTION_MANAGE, "y"));
         Map<RoleAuthorizer.PermissionPoint, String> editorAllowed = Map.ofEntries(
                 Map.entry(RoleAuthorizer.PermissionPoint.APP_MANAGE, "n"),
                 Map.entry(RoleAuthorizer.PermissionPoint.APP_READ, "y"),
@@ -98,7 +101,9 @@ class RoleAuthorizerMatrixTest {
                 Map.entry(RoleAuthorizer.PermissionPoint.FLOW_RUN, "y"),
                 Map.entry(RoleAuthorizer.PermissionPoint.FLOW_READ, "y"),
                 Map.entry(RoleAuthorizer.PermissionPoint.WEBHOOK_MANAGE, "n"),
-                Map.entry(RoleAuthorizer.PermissionPoint.USER_MANAGE, "n"));
+                Map.entry(RoleAuthorizer.PermissionPoint.USER_MANAGE, "n"),
+                Map.entry(RoleAuthorizer.PermissionPoint.CONNECTION_READ, "y"),
+                Map.entry(RoleAuthorizer.PermissionPoint.CONNECTION_MANAGE, "n"));
         Map<RoleAuthorizer.PermissionPoint, String> viewerAllowed = Map.ofEntries(
                 Map.entry(RoleAuthorizer.PermissionPoint.APP_MANAGE, "n"),
                 Map.entry(RoleAuthorizer.PermissionPoint.APP_READ, "y"),
@@ -115,7 +120,9 @@ class RoleAuthorizerMatrixTest {
                 Map.entry(RoleAuthorizer.PermissionPoint.FLOW_RUN, "n"),
                 Map.entry(RoleAuthorizer.PermissionPoint.FLOW_READ, "y"),
                 Map.entry(RoleAuthorizer.PermissionPoint.WEBHOOK_MANAGE, "n"),
-                Map.entry(RoleAuthorizer.PermissionPoint.USER_MANAGE, "n"));
+                Map.entry(RoleAuthorizer.PermissionPoint.USER_MANAGE, "n"),
+                Map.entry(RoleAuthorizer.PermissionPoint.CONNECTION_READ, "y"),
+                Map.entry(RoleAuthorizer.PermissionPoint.CONNECTION_MANAGE, "n"));
 
         assertRoleAgainst(adminAllowed, "admin", true);
         assertRoleAgainst(editorAllowed, "editor", false);

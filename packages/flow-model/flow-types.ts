@@ -45,8 +45,15 @@ export const FLOWS_SCHEMA_VERSION = '0.1.0' as const;
 export const FLOW_TRIGGER_TYPES = ['manual', 'scheduled', 'data.changed', 'webhook'] as const;
 export const FLOW_CONDITION_OPS = ['eq', 'ne', 'gt', 'lt', 'gte', 'lte', 'exists'] as const;
 export const FLOW_TRIGGER_OPS = ['create', 'update', 'delete'] as const;
-/** body 白名单（= 契约 §3.2，与 BODY_STEP_TYPES 同源）。 */
-export const FLOW_BODY_STEP_TYPES = ['query', 'createRow', 'updateRow', 'deleteRow', 'condition'] as const;
+/** body 白名单（= 契约 §3.2 + C5 §4.5 notifyWebhook，与 BODY_STEP_TYPES 同源）。 */
+export const FLOW_BODY_STEP_TYPES = [
+  'query',
+  'createRow',
+  'updateRow',
+  'deleteRow',
+  'condition',
+  'notifyWebhook',
+] as const;
 
 export const STEP_TYPE_LABELS: Record<FlowStepType, string> = {
   query: '查询',
@@ -55,6 +62,7 @@ export const STEP_TYPE_LABELS: Record<FlowStepType, string> = {
   deleteRow: '删除行',
   condition: '条件门',
   forEach: '循环',
+  notifyWebhook: '通知',
 };
 export const TRIGGER_TYPE_LABELS: Record<FlowTriggerType, string> = {
   manual: '手动触发',

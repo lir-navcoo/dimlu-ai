@@ -103,6 +103,13 @@ class DataRowApiTest {
         @Override public java.util.Optional<DataConnection> findByAppAndId(UUID appId, UUID id) {
             return java.util.Optional.empty();
         }
+        // C5 管理面方法：行级 API 测试不触达，空实现
+        @Override public java.util.List<DataConnection> listByApp(UUID appId, String kind, long o, int l) {
+            return java.util.List.of();
+        }
+        @Override public long countByApp(UUID appId, String kind) { return 0; }
+        @Override public boolean softDelete(UUID appId, UUID id) { return false; }
+        @Override public boolean updateRow(DataConnection c) { return false; }
     }
 
     private String create(String body) throws Exception {

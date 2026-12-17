@@ -61,6 +61,7 @@ function stepSubtitle(step: FlowStep): string {
   if (step.type === 'query') return step.transportId || '未选择连接';
   if (step.type === 'condition') return `左值 ${step.left.$path} · ${step.op}`;
   if (step.type === 'forEach') return `遍历 ${step.items.$path}`;
+  if (step.type === 'notifyWebhook') return step.connectionId || '未选择连接';
   return step.modelId || '未选择模型';
 }
 

@@ -74,12 +74,27 @@ export interface ForEachStep {
   body: BodyStep[];
 }
 
+/** C5 出站通知动作（P4-SPEC-INTEGRATION §4.2 加法扩展）：at-most-once，方法/头不可配置。 */
+export interface NotifyWebhookStep {
+  id: string;
+  type: 'notifyWebhook';
+  /** 必填；bundle 声明或物理表连接（kind 必须 = http）。编译期只做形状校验，存在性权威在运行期（§3.2）。 */
+  connectionId: string;
+  /** 必填；:param 占位 + URL 编码替换（C2 N-5 同款）。 */
+  pathTemplate: string;
+  /** 可选；值为字面量 | $path 引用。 */
+  params?: Record<string, LiteralOrPath>;
+  /** 必填；JSON object；叶子值 = 字面量 | $path 引用；序列化 ≤16KB（超限编译期 issue）。 */
+  body: Record<string, LiteralOrPath>;
+}
+
 export type BodyStep =
   | QueryStep
   | CreateRowStep
   | UpdateRowStep
   | DeleteRowStep
-  | ConditionStep;
+  | ConditionStep
+  | NotifyWebhookStep;
 
 export type Step =
   | QueryStep
@@ -87,7 +102,8 @@ export type Step =
   | UpdateRowStep
   | DeleteRowStep
   | ConditionStep
-  | ForEachStep;
+  | ForEachStep
+  | NotifyWebhookStep;
 
 export interface Flow {
   id: string;
@@ -111,7 +127,8 @@ export function isPathRef(value: unknown): value is FlowPathRef {
   );
 }
 
-/** 步骤类型白名单（§4.2 六类）；body 内禁 forEach（§3.2 深度=1）。 */
+/** 步骤类型白名单（§4.2 六类 + C5 §4.2 notifyWebhook 加法扩展，P4-SPEC-INTEGRATION 签发）；
+ *  body 内禁 forEach（§3.2 深度=1）。 */
 export const STEP_TYPES = [
   'query',
   'createRow',
@@ -119,6 +136,7 @@ export const STEP_TYPES = [
   'deleteRow',
   'condition',
   'forEach',
+  'notifyWebhook',
 ] as const;
 
 export const BODY_STEP_TYPES = [
@@ -127,4 +145,5 @@ export const BODY_STEP_TYPES = [
   'updateRow',
   'deleteRow',
   'condition',
+  'notifyWebhook',
 ] as const;

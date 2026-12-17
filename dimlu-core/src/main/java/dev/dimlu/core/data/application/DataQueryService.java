@@ -41,17 +41,19 @@ public class DataQueryService {
     private final SqlTemplateExecutor sql;
     private final HttpQueryExecutor http;
     private final AppRepository apps;
+    private final ConnectionCredentialResolver credentials;
     private final ObjectMapper mapper = new ObjectMapper();
 
     public DataQueryService(DataModelResolver resolver, ActiveReleaseDocumentPort documents,
                             DataRowService rows, SqlTemplateExecutor sql, HttpQueryExecutor http,
-                            AppRepository apps) {
+                            AppRepository apps, ConnectionCredentialResolver credentials) {
         this.resolver = resolver;
         this.documents = documents;
         this.rows = rows;
         this.sql = sql;
         this.http = http;
         this.apps = apps;
+        this.credentials = credentials;
     }
 
     public record QueryResult(List<Object> rows, Long total, boolean truncated, String source) {}
@@ -133,7 +135,8 @@ public class DataQueryService {
                     throw issue("/connectionId", "query.template", "SQL query requires postgres connection");
                 }
                 yield new ArrayList<>(sql.execute(declaration.path("template").asText(), input,
-                        connection.credentialEnv(), connection.endpoint()).stream()
+                        () -> resolveCredential(appId, connection, connectionId),
+                        connection.endpoint(), connectionId).stream()
                         .map(mapper::valueToTree).toList());
             }
             case "http" -> {
@@ -147,10 +150,29 @@ public class DataQueryService {
                 }
                 yield new ArrayList<>(http.execute(connection.endpoint(),
                         declaration.path("pathTemplate").asText("/"), input,
-                        connection.credentialEnv()).stream().map(mapper::valueToTree).toList());
+                        () -> resolveCredential(appId, connection, connectionId)).stream()
+                        .map(mapper::valueToTree).toList());
             }
             default -> throw issue("/kind", "query.template", "unsupported query kind: " + kind);
         };
+    }
+
+    /**
+     * C5 双轨凭据解析（§15.3，AC-INT-17/20）：env 模式缺失 = 422 connection.missing
+     * （C2 语义逐字节不变：message 含 env 引用名不含值）；加密模式解密失败 = 503 credential_decrypt
+     * 指名连接（不入错误码表）。
+     */
+    private String resolveCredential(UUID appId, DataConnection connection, String connectionRef) {
+        try {
+            return credentials.resolve(appId, connection, connectionRef);
+        } catch (dev.dimlu.core.common.vault.CredentialMissingException e) {
+            // C2 既有 env 缺失语义：issue 路径/码/message 逐字节保留
+            throw issue("/credentialEnv", "connection.missing", e.getMessage());
+        } catch (dev.dimlu.core.common.vault.CredentialDecryptException e) {
+            throw new BusinessException(ErrorCode.STORAGE_UNSUPPORTED, "data source unavailable",
+                    Map.of("issues", List.of(new Issue("/connectionId", "credential_decrypt",
+                            "connection credential decrypt failed: " + connectionRef))));
+        }
     }
 
     private static BusinessException issue(String path, String code, String message) {

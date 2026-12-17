@@ -11,7 +11,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 
 import dev.dimlu.core.common.config.typehandler.UuidTypeHandler;
 
-/** data_connections 表数据对象（P4-SPEC-DATA §2.4）：只存 env 引用名，不存凭据值。 */
+/** data_connections 表数据对象（P4-SPEC-DATA §2.4 + C5 §15 双轨）：env 引用名或 v1 密文，不存明文凭据。 */
 @TableName("data_connections")
 public class DataConnectionDo {
 
@@ -27,6 +27,8 @@ public class DataConnectionDo {
     private String endpoint;
     @TableField("credential_env")
     private String credentialEnv;
+    @TableField("credential_cipher")
+    private String credentialCipher;
     @TableField(value = "created_by", typeHandler = UuidTypeHandler.class)
     private UUID createdBy;
     @TableField("created_at")
@@ -50,6 +52,8 @@ public class DataConnectionDo {
     public void setEndpoint(String endpoint) { this.endpoint = endpoint; }
     public String getCredentialEnv() { return credentialEnv; }
     public void setCredentialEnv(String credentialEnv) { this.credentialEnv = credentialEnv; }
+    public String getCredentialCipher() { return credentialCipher; }
+    public void setCredentialCipher(String credentialCipher) { this.credentialCipher = credentialCipher; }
     public UUID getCreatedBy() { return createdBy; }
     public void setCreatedBy(UUID createdBy) { this.createdBy = createdBy; }
     public Instant getCreatedAt() { return createdAt; }

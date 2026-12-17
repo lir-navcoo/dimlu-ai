@@ -10,12 +10,13 @@
         <result property="kind" column="kind"/>
         <result property="endpoint" column="endpoint"/>
         <result property="credentialEnv" column="credential_env"/>
+        <result property="credentialCipher" column="credential_cipher"/>
         <result property="createdBy" column="created_by" typeHandler="dev.dimlu.core.common.config.typehandler.UuidTypeHandler"/>
         <result property="createdAt" column="created_at"/>
         <result property="updatedAt" column="updated_at"/>
         <result property="deletedAt" column="deleted_at"/>
     </resultMap>
-    <sql id="cols">id, tenant_id, app_id, name, kind, endpoint, credential_env, created_by, created_at, updated_at, deleted_at</sql>
+    <sql id="cols">id, tenant_id, app_id, name, kind, endpoint, credential_env, credential_cipher, created_by, created_at, updated_at, deleted_at</sql>
     <select id="selectByAppAndName" resultMap="connMap">
         SELECT <include refid="cols"/> FROM data_connections
         WHERE app_id = #{appId} AND name = #{name} AND deleted_at IS NULL
@@ -24,4 +25,32 @@
         SELECT <include refid="cols"/> FROM data_connections
         WHERE app_id = #{appId} AND id = #{id} AND deleted_at IS NULL
     </select>
+    <!-- C5 连接管理面（P4-SPEC-INTEGRATION §5.2 #38）：稳定分页（created_at, id 排序）；kind 可选过滤。
+         tenant_id 由 TenantLine 拦截器注入条件（TENANT_TABLES，E09）。 -->
+    <select id="selectPageByApp" resultMap="connMap">
+        SELECT <include refid="cols"/> FROM data_connections
+        WHERE app_id = #{appId} AND deleted_at IS NULL
+        <if test="kind != null and kind != ''">AND kind = #{kind}</if>
+        ORDER BY created_at ASC, id ASC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="countByApp" resultType="long">
+        SELECT COUNT(*) FROM data_connections
+        WHERE app_id = #{appId} AND deleted_at IS NULL
+        <if test="kind != null and kind != ''">AND kind = #{kind}</if>
+    </select>
+    <!-- #41 软删：返回行数（0 = 已删/不存在，上层二次 404，AC-OA-04 先例） -->
+    <update id="softDeleteById">
+        UPDATE data_connections SET deleted_at = now(), updated_at = now()
+        WHERE app_id = #{appId} AND id = #{id} AND deleted_at IS NULL
+    </update>
+    <!-- #39/#40 写入面：全字段覆盖（Service 层已合并出完整目标态；credential_env/cipher 由
+         ck_conn_cred_exclusive 保证恰一非空）。凭据列只存 env 名或密文，明文零落库（E16）。 -->
+    <update id="updateRow">
+        UPDATE data_connections
+        SET name = #{name}, kind = #{kind}, endpoint = #{endpoint},
+            credential_env = #{credentialEnv}, credential_cipher = #{credentialCipher},
+            updated_at = now()
+        WHERE app_id = #{appId} AND id = #{id} AND deleted_at IS NULL
+    </update>
 </mapper>

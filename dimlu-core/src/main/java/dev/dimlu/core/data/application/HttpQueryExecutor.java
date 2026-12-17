@@ -28,7 +28,7 @@ import dev.dimlu.core.common.json.StructuralValidator.Issue;
 
 /**
  * 外部 HTTP GET 执行器（P4-SPEC-DATA §2.4/§4.3/§8）：host 必须在 allowlist（默认空=全拒，SSRF），
- * 仅 GET、禁重定向到非白名单 host、3s 超时、响应体 ≤2MB；凭据 env 只作请求头，不入日志。
+ * 仅 GET、禁重定向到非白名单 host、3s 超时、响应体 ≤2MB；凭据值只作请求头，不入日志。
  */
 @Component
 public class HttpQueryExecutor {
@@ -44,9 +44,11 @@ public class HttpQueryExecutor {
         this.modeGuard = modeGuard;
     }
 
-    /** 返回响应中的 rows（数组或 {rows:[...]}）；host 不在白名单 -> 422 query.ssrf（不发包）。 */
+    /** 返回响应中的 rows（数组或 {rows:[...]}）；host 不在白名单 -> 422 query.ssrf（不发包）。
+     *  C5 双轨（§15.3）：凭据值由 ConnectionCredentialResolver 解析，以 Supplier 惰性传入
+     *  （解析点与既有 env 读取点逐字节同位——allowlist 先行语义不变），只进请求头不入日志。 */
     public List<Map<String, Object>> execute(String endpoint, String pathTemplate, JsonNode input,
-                                             String credentialEnv) {
+                                             java.util.function.Supplier<String> credential) {
         if (endpoint == null || endpoint.isBlank()) {
             throw DataModelResolver.issue("/endpoint", "query.template", "HTTP endpoint required");
         }
@@ -71,19 +73,19 @@ public class HttpQueryExecutor {
         if (!modeGuard.allowsHost(target.getHost())) {
             throw DataModelResolver.issue("/pathTemplate", "query.ssrf", "redirect/host not in allowlist");
         }
-        String credential = System.getenv(credentialEnv);
-        if (credential == null || credential.isBlank()) {
-            throw DataModelResolver.issue("/credentialEnv", "connection.missing",
-                    "credential env not set: " + credentialEnv);
+        String credentialValue = credential.get();
+        if (credentialValue == null || credentialValue.isBlank()) {
+            // 防御分支：解析器已 fail-fast；此处为直接调用兜底（不回显值）
+            throw DataModelResolver.issue("/credentialEnv", "connection.missing", "credential not resolvable");
         }
         HttpRequest.Builder req = HttpRequest.newBuilder(target)
                 .timeout(Duration.ofSeconds(3))
                 .GET();
-        if (credential.startsWith("Bearer ")) {
+        if (credentialValue.startsWith("Bearer ")) {
             // 值只进请求头，绝不入日志/DB/schema/bundle（§2.4/C4）
-            req.header("Authorization", credential.trim());
+            req.header("Authorization", credentialValue.trim());
         } else {
-            req.header("X-Api-Key", credential.trim());
+            req.header("X-Api-Key", credentialValue.trim());
         }
         HttpClient client = HttpClient.newBuilder()
                 .followRedirects(HttpClient.Redirect.NEVER)
@@ -97,7 +99,7 @@ public class HttpQueryExecutor {
             }
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 // 只记状态码，不记 host/路径/响应体（E16 + SSRF 边界）
-                log.warn("data_http_query_failed status={} credentialEnv={}", response.statusCode(), credentialEnv);
+                log.warn("data_http_query_failed status={}", response.statusCode());
                 throw new BusinessException(ErrorCode.STORAGE_UNSUPPORTED, "data source unavailable",
                         Map.of("issues", List.of(new Issue("/connectionId", "connection.missing",
                                 "external data source unavailable"))));
@@ -111,8 +113,7 @@ public class HttpQueryExecutor {
         } catch (BusinessException e) {
             throw e;
         } catch (java.io.IOException e) {
-            log.warn("data_http_query_io_failed credentialEnv={} cause={}", credentialEnv,
-                    e.getClass().getSimpleName());
+            log.warn("data_http_query_io_failed cause={}", e.getClass().getSimpleName());
             throw new BusinessException(ErrorCode.STORAGE_UNSUPPORTED, "data source unavailable",
                     Map.of("issues", List.of(new Issue("/connectionId", "connection.missing",
                             "external data source unavailable"))));

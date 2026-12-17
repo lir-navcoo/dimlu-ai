@@ -1,7 +1,8 @@
 // P4-SPEC-ORCHESTRATION §6.2：编译期流程校验（TS 唯一权威，issue code 全集 §6.2 签发表）。
 // 只在 document.extensions['dimlu:flows'] 存在时执行；结构性形状由 flow-model.v0.1.json
 // （服务端 structural 层）约束，本文件做语义规则：重复 id、触发器形状、引用存在性、
-// $path 结构前缀、条件白名单、forEach 限额、真实环检测（DFS）、规模上限。
+// $path 结构前缀、条件白名单、forEach 限额、真实环检测（DFS）、规模上限、
+// notifyWebhook 形状（P4-SPEC-INTEGRATION §3.2/§4.2，flow.webhook.invalid，存在性权威在运行期）。
 // Java 侧零复刻（§6.1 判据 1）——本文件是 flow.* issue code 的唯一产地。
 
 import type { Issue } from './types';
@@ -13,6 +14,12 @@ const MAX_MAIN_STEPS = 20;
 const MAX_BODY_STEPS = 10;
 const INTERVAL_MIN = 5;
 const INTERVAL_MAX = 1440;
+/** C5 §4.2：notifyWebhook body 序列化上限（编译期 issue；运行期 delegate 兜底同值）。 */
+const WEBHOOK_BODY_MAX_BYTES = 16 * 1024;
+/** C5 §3.2：connectionId 形状校验（存在性权威在运行期——双模式差距登记）。
+ *  形状 = bundle 声明 id（letter 开头 id pattern）或物理表连接 UUID（可数字开头）二选一。 */
+const ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/;
+const UUID_PATTERN = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
 export interface FlowValidateContext {
   /** extensions['dimlu:dataModels'] 中声明的模型 id 集（flow.model.missing 判据）。 */
@@ -101,6 +108,63 @@ function validateOperand(
   }
 }
 
+/**
+ * C5 notifyWebhook 形状校验（P4-SPEC-INTEGRATION §3.2/§4.2）：
+ * 只做形状（connectionId id pattern、pathTemplate、body 叶子 = 字面量|$path、序列化 ≤16KB），
+ * issue code = flow.webhook.invalid；connectionId 存在性权威移运行期（bundle 内查 + 物理表点查，
+ * 双模式差距登记——node sidecar 无 DB 连接是 P3 §5.1 契约边界，不新增编译期门禁补这层）。
+ */
+function validateNotifyWebhook(
+  step: Extract<Step, { type: 'notifyWebhook' }>,
+  at: string,
+  insideLoopBody: boolean,
+  stepIds: Set<string>,
+  add: (i: Issue) => void,
+): void {
+  if (typeof step.connectionId !== 'string'
+    || !(ID_PATTERN.test(step.connectionId) || UUID_PATTERN.test(step.connectionId))) {
+    add(issueOf(`${at}/connectionId`, 'flow.webhook.invalid',
+      'connectionId 必须是声明 id（letter 开头，≤64 字符）或连接 UUID（存在性在运行期判定）'));
+  }
+  const pathTemplate = step.pathTemplate;
+  if (typeof pathTemplate !== 'string' || !pathTemplate.startsWith('/') || pathTemplate.length > 512) {
+    add(issueOf(`${at}/pathTemplate`, 'flow.webhook.invalid',
+      'pathTemplate 必须是以 / 开头的字符串（≤512 字符）'));
+  }
+  if (step.params !== undefined) {
+    if (step.params === null || typeof step.params !== 'object' || Array.isArray(step.params)) {
+      add(issueOf(`${at}/params`, 'flow.webhook.invalid', 'params 必须是对象（值 = 字面量 | $path）'));
+    } else {
+      for (const [name, operand] of Object.entries(step.params)) {
+        if (!isPathRef(operand) && operand !== null && typeof operand === 'object') {
+          add(issueOf(`${at}/params/${name}`, 'flow.webhook.invalid',
+            'params 值只允许字面量或 $path 引用'));
+          continue;
+        }
+        validateOperand(operand, `${at}/params/${name}`, insideLoopBody, stepIds, add);
+      }
+    }
+  }
+  const body = step.body;
+  if (body === undefined || body === null || typeof body !== 'object' || Array.isArray(body)) {
+    add(issueOf(`${at}/body`, 'flow.webhook.invalid', 'body 必须是 JSON object（叶子 = 字面量 | $path）'));
+    return;
+  }
+  for (const [key, leaf] of Object.entries(body)) {
+    if (!isPathRef(leaf) && leaf !== null && typeof leaf === 'object') {
+      add(issueOf(`${at}/body/${key}`, 'flow.webhook.invalid', 'body 叶子值只允许字面量或 $path 引用'));
+      continue;
+    }
+    validateOperand(leaf, `${at}/body/${key}`, insideLoopBody, stepIds, add);
+  }
+  const serialized = JSON.stringify(body);
+  // UTF-8 字节长度（TextEncoder 在 node/browser 双端全局可用；Blob 在 node 侧不可依赖）
+  if (serialized !== undefined && new TextEncoder().encode(serialized).length > WEBHOOK_BODY_MAX_BYTES) {
+    add(issueOf(`${at}/body`, 'flow.webhook.invalid',
+      `body 序列化超过 ${WEBHOOK_BODY_MAX_BYTES} 字节上限`));
+  }
+}
+
 function validateSteps(
   steps: Step[],
   at: string,
@@ -145,6 +209,14 @@ function validateSteps(
       if (step.onFalse !== undefined && step.onFalse !== 'skipRest') {
         add(issueOf(`${stepAt}/onFalse`, 'flow.condition.invalid', 'onFalse 仅允许 skipRest'));
       }
+    } else if (step.type === 'notifyWebhook') {
+      validateNotifyWebhook(
+        step as Extract<Step, { type: 'notifyWebhook' }>,
+        stepAt,
+        insideLoopBody,
+        stepIds,
+        add,
+      );
     } else if (step.type === 'forEach') {
       if (insideLoopBody) {
         add(issueOf(`${stepAt}/type`, 'flow.loop.limit', 'forEach 禁止嵌套（深度=1）'));

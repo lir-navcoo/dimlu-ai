@@ -57,6 +57,13 @@ export const stepDefaults: Record<FlowStepType, () => FlowStep> = {
     onFalse: 'skipRest',
   }),
   forEach: () => ({ id: '', type: 'forEach', items: { $path: '$trigger.body.rows' }, body: [] }),
+  notifyWebhook: () => ({
+    id: '',
+    type: 'notifyWebhook',
+    connectionId: '',
+    pathTemplate: '/hooks/event',
+    body: {},
+  }),
 };
 
 export const triggerDefaults: Record<FlowTriggerType, FlowTrigger> = {

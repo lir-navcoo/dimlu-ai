@@ -20,6 +20,15 @@
       "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$",
       "maxLength": 64
     },
+    "connectionId": {
+      "description": "C5 §3.2：bundle 声明 id（letter 开头）或物理表连接 UUID；存在性权威在运行期。",
+      "type": "string",
+      "maxLength": 64,
+      "anyOf": [
+        { "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$" },
+        { "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" }
+      ]
+    },
     "title": { "type": "string", "minLength": 1, "maxLength": 128 },
     "pathRef": {
       "type": "object",
@@ -138,6 +147,26 @@
         }
       }
     },
+    "stepNotifyWebhook": {
+      "description": "C5 出站通知动作（P4-SPEC-INTEGRATION §4.2 加法扩展，schemaVersion 仍 0.1.0）；at-most-once，method/headers 不可配置；connectionId 存在性权威在运行期（§3.2）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "connectionId", "pathTemplate", "body"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "notifyWebhook" },
+        "connectionId": { "$ref": "#/$defs/connectionId" },
+        "pathTemplate": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "params": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/literalOrPath" }
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/literalOrPath" }
+        }
+      }
+    },
     "step": {
       "oneOf": [
         { "$ref": "#/$defs/stepQuery" },
@@ -145,7 +174,8 @@
         { "$ref": "#/$defs/stepUpdateRow" },
         { "$ref": "#/$defs/stepDeleteRow" },
         { "$ref": "#/$defs/stepCondition" },
-        { "$ref": "#/$defs/stepForEach" }
+        { "$ref": "#/$defs/stepForEach" },
+        { "$ref": "#/$defs/stepNotifyWebhook" }
       ]
     },
     "bodyStep": {
@@ -154,7 +184,8 @@
         { "$ref": "#/$defs/stepCreateRow" },
         { "$ref": "#/$defs/stepUpdateRow" },
         { "$ref": "#/$defs/stepDeleteRow" },
-        { "$ref": "#/$defs/stepCondition" }
+        { "$ref": "#/$defs/stepCondition" },
+        { "$ref": "#/$defs/stepNotifyWebhook" }
       ]
     },
     "flow": {

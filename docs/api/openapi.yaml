@@ -1084,6 +1084,203 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  # ---- C5 连接管理面（P4-SPEC-INTEGRATION §5.2，#38–42）----
+  # 仅用户态 Bearer（key 态经开放面门 404；env 模式 404——连接管理是人的配置面）。
+  # 权限点（§6.1，矩阵 16→18）：#38 = connection:read（admin/editor/viewer 三值，app 域）；
+  # #39/#40/#41/#42 = connection:manage（admin only，app 域——出站面与 secret 治理同级）。
+  # 凭据写入面（§15.4）：credentialEnv 或 credential 二选一（同现 422）；明文只写不可读回
+  # （任何响应/日志/异常零回显），credentialSource 标志是唯一暴露面（'env'|'encrypted'）。
+  /apps/{appId}/connections:
+    get:
+      tags: [Connections]
+      summary: 连接列表（#38，connection:read，分页）
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/limit"
+        - name: kind
+          in: query
+          required: false
+          schema: { type: string, enum: [postgres, http] }
+      responses:
+        "200":
+          description: 分页连接列表（无凭据值；加密模式不回 credentialEnv）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ConnectionPage" }
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Connections]
+      summary: 创建连接（#39，connection:manage；201；重名/形状/凭据二选一冲突 422）
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, kind, endpoint]
+              properties:
+                name: { type: string, maxLength: 128 }
+                kind: { type: string, enum: [postgres, http] }
+                endpoint: { type: string, maxLength: 512 }
+                credentialEnv:
+                  type: string
+                  pattern: "^DIMLU_C2_[A-Z0-9_]+$"
+                  description: env 引用模式（与 credential 互斥，同现 422）
+                credential:
+                  type: string
+                  description: 明文一次写入（服务端即时 AES-256-GCM 加密落列，写后不可读回；与 credentialEnv 互斥）
+      responses:
+        "201":
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Connection" }
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /apps/{appId}/connections/{connectionId}:
+    patch:
+      tags: [Connections]
+      summary: 部分更新连接（#40，connection:manage；凭据轮换 = 新 credential 重加密；部分更新重放 = 同值 noop）
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - name: connectionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 128 }
+                kind: { type: string, enum: [postgres, http], description: 允许改 kind（连接语义整体切换，不做引用级联检查） }
+                endpoint: { type: string, maxLength: 512 }
+                credentialEnv:
+                  type: string
+                  pattern: "^DIMLU_C2_[A-Z0-9_]+$"
+                  description: 与 credential 互斥；提供时切换为 env 模式
+                credential:
+                  type: string
+                  description: 与 credentialEnv 互斥；提供时按当前主密钥重加密（轮换语义）
+      responses:
+        "200":
+          description: 更新后连接视图
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Connection" }
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [Connections]
+      summary: 删除连接（#41，connection:manage；deleted_at 软删不复活；第二次删除 404，AC-OA-04 先例）
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - name: connectionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string, format: uuid }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /apps/{appId}/connections/{connectionId}/test:
+    post:
+      tags: [Connections]
+      summary: 连接测试（#42，connection:manage；只测已存连接——内联 endpoint 探测形态 422 拒绝）
+      description: |
+        200 {ok, reason?, latencyMs}；reason 只含分类（credential_missing/credential_decrypt/
+        unreachable/allowlist_denied/timeout），不含 host/凭据值。测试动作不改变连接状态。
+        postgres 探针 SELECT 1；http 对 endpoint 发 HEAD（allowlist 强制、3s、Redirect.NEVER）。
+        凭据值正确性无法单独判定，测试即真实探测（http HEAD 携带凭据）。
+      security:
+        - bearerJwt: []
+      parameters:
+        - $ref: "#/components/parameters/appId"
+        - name: connectionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: 测试结果（ok=false 也是 200；测试成功不等于连接可用）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [ok, latencyMs]
+                        properties:
+                          ok: { type: boolean }
+                          reason:
+                            type: string
+                            enum: [credential_missing, credential_decrypt, unreachable, allowlist_denied, timeout]
+                          latencyMs: { type: integer }
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
 components:
   securitySchemes:
     bearerJwt:
@@ -1326,3 +1523,31 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/Member"
+
+    # ---- C5 连接管理面（P4-SPEC-INTEGRATION §5.2/§15）----
+    Connection:
+      type: object
+      description: 连接声明视图（无凭据值/无密文；credentialSource 是凭据模式唯一暴露面）
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        kind: { type: string, enum: [postgres, http] }
+        endpoint: { type: string }
+        credentialEnv:
+          type: string
+          pattern: "^DIMLU_C2_[A-Z0-9_]+$"
+          description: 仅 env 模式回显（引用名非值）；加密模式省略
+        credentialSource:
+          type: string
+          enum: [env, encrypted]
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ConnectionPage:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/Connection"
