@@ -195,6 +195,33 @@ describe('流程图编辑器双面同步（AC-OR-20）', () => {
   });
 
 
+  it('源码视图合法编辑可直接保存，不静默丢弃（F-01 / GLOBAL-REVIEW P1）', async () => {
+    const editor = await openDialogSafe();
+    await createFlow();
+    fireEvent.click(screen.getByRole('tab', { name: 'JSON 源码' }));
+    const source = await screen.findByLabelText('流程声明 JSON') as HTMLTextAreaElement;
+    const next = {
+      schemaVersion: FLOWS_SCHEMA_VERSION,
+      flows: [
+        {
+          id: 'f1',
+          title: '源码直接保存',
+          trigger: { type: 'manual' },
+          steps: [{ id: 's1', type: 'query', transportId: 'ordersQuery', input: {} }],
+        },
+      ],
+    };
+    fireEvent.change(source, { target: { value: JSON.stringify(next) } });
+    // 源码合法编辑必须同步进 payload：保存按钮点亮
+    const saveBtn = screen.getByRole('button', { name: '保存到草稿' }) as HTMLButtonElement;
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+    // 保存后 EditorDocument 中的声明必须是源码编辑内容，而非旧 payload
+    const payload = readFlowsPayload(editor.getSnapshot().plan.schema);
+    expect(payload?.flows[0].title).toBe('源码直接保存');
+    expect(payload?.flows[0].steps[0]).toMatchObject({ type: 'query', transportId: 'ordersQuery' });
+  });
+
   it('校验 issue 就地标注：未声明的 transport 触发节点徽标与计数', async () => {
     const editor = new EditorDocument(application(), registry);
     // 预置连接声明与一条使用未知连接的流程

@@ -43,17 +43,24 @@ public class ReleaseCommitter {
         this.writeAuditRecorder = writeAuditRecorder;
     }
 
-    /** 返回 true 提交成功；false 表示幂等键已被并发请求占用。 */
+    /**
+     * 同事务提交（§5.3）：INSERT idem + UPDATE app.release_seq + INSERT release + 写审计行原子落库。
+     * 返回本次分配的 release_no（&gt;0 提交成功）；0 表示幂等键已被并发请求占用、未分配序号。
+     */
     @Transactional
-    public boolean commit(String idempotencyKey, String requestHash, UUID appId, UUID revisionId,
-                          String bundleKey, long bundleSize, String irFormat, String compilerVersion,
-                          String schemaHash, String diagnosticsDigest, String diagnosticsJson,
-                          String signature, String keyId, UUID releaseId, long releaseNo,
-                          ApiWriteAuditEntry auditEntry) {
+    public long commit(String idempotencyKey, String requestHash, UUID appId, UUID revisionId,
+                       String bundleKey, long bundleSize, String irFormat, String compilerVersion,
+                       String schemaHash, String diagnosticsDigest, String diagnosticsJson,
+                       String signature, String keyId, UUID releaseId,
+                       ApiWriteAuditEntry auditEntry) {
         IdempotencyRecord rec = new IdempotencyRecord(UUID.randomUUID(), ReleaseService.SCOPE, idempotencyKey,
                 requestHash, releaseId, "in_progress", Instant.now().plusSeconds(86400));
         boolean inserted = idem.tryInsert(rec);
-        if (!inserted) return false;
+        // P1-2（GLOBAL-REVIEW）：并发败者在 tryInsert 处即返回 0，不触碰 release_seq——消除序号空洞。
+        if (!inserted) return 0L;
+        // 序号分配移入本事务、tryInsert 成功后才递增，兑现 §5.3「UPDATE seq + INSERT idem +
+        // INSERT release 同事务」承诺：任一后续写入失败时序号随事务回滚，无空洞。
+        long releaseNo = apps.nextReleaseNo(appId);
         // 同一事务写入 signature 与 key_id（§6.4.2）：两者必须成对落库，不允许只写其一。
         Release release = new Release(releaseId, appId, releaseNo, revisionId, bundleKey, bundleSize,
                 irFormat, compilerVersion, schemaHash, diagnosticsDigest, diagnosticsJson, signature,
@@ -62,6 +69,6 @@ public class ReleaseCommitter {
         idem.complete(ReleaseService.SCOPE, idempotencyKey, releaseId);
         // 写审计与业务写同事务原子（key 态 entry 非 null；用户态 null no-op，AC-OA-11/E04）
         writeAuditRecorder.insert(auditEntry);
-        return true;
+        return releaseNo;
     }
 }

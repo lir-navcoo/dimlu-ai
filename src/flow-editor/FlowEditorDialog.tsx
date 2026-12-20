@@ -162,7 +162,11 @@ export default function FlowEditorDialog({
               </button>
             </div>
             <div className="flow-editor-actions">
-              <Button variant="primary" disabled={issues.length > 0 || !dirty} onClick={save}>
+              <Button
+                variant="primary"
+                disabled={issues.length > 0 || sourceProblems !== null || !dirty}
+                onClick={save}
+              >
                 保存到草稿
               </Button>
               <Dialog.Close className="ui-button" aria-label="关闭流程编排编辑器" onClick={() => setConfirmDiscard(dirty)}>
@@ -266,6 +270,17 @@ export default function FlowEditorDialog({
                   setSourceText(value);
                   setSourceDirty(dirty);
                   setSourceProblems(problems.length ? problems : null);
+                  // F-01 修复（GLOBAL-REVIEW P1）：源码合法编辑必须同步进 payload。
+                  // dirty 与 save() 均基于 payload，若只改 sourceText，用户在 JSON 源码视图的
+                  // 编辑会被静默丢弃；合法编辑时以 payload 为单一数据源承接，非法编辑仍只留
+                  // 在 sourceText 并展示 issues（图视图拒绝打开语义不变）。
+                  if (dirty && problems.length === 0) {
+                    try {
+                      apply(JSON.parse(value) as FlowsPayload);
+                    } catch {
+                      // FlowSourceView 已做 JSON.parse + validateForSave；此处仅防御性兜底。
+                    }
+                  }
                 }}
               />
             )}

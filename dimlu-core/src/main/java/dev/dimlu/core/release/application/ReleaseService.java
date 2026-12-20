@@ -142,22 +142,20 @@ public class ReleaseService {
         long size = store.put(objectKey, bundles.toJson(bundle).getBytes(StandardCharsets.UTF_8));
 
         // ② 同事务提交 PG（INSERT idem + 序号 + INSERT release + 写审计行，AC-OA-11/E04）：
+        // 序号分配移入 committer 事务内（P1-2）：tryInsert 成功后才递增，并发败者不浪费序号。
         // 审计 entry 先按当前上下文构造，null（用户态）透传为 no-op，在 commit 事务内原子落库。
-        long releaseNo = apps.nextReleaseNo(appId);
         UUID releaseId = UUID.randomUUID();
         ApiWriteAuditEntry auditEntry = writeAuditRecorder.entryOrNull("release", releaseId, 201);
-        boolean committed = committer.commit(idempotencyKey, requestHash, appId, revision.id(), bundleKey,
+        long releaseNo = committer.commit(idempotencyKey, requestHash, appId, revision.id(), bundleKey,
                 size, compiled.irFormat(), compiled.compilerVersion(), compiled.schemaHash(),
                 compiled.diagnosticsDigest(), compiled.diagnosticsJson(), bundle.signature(),
-                bundle.keyId(), releaseId, releaseNo, auditEntry);
-        if (!committed) {
+                bundle.keyId(), releaseId, auditEntry);
+        if (releaseNo == 0L) {
             // 并发下另一请求已占用 key：读取 winner 判定（同体返回、异体 409）
             IdempotencyRecord winner = idem.find(SCOPE, idempotencyKey).orElseThrow(BusinessException::notFound);
             if (!CanonicalJson.constantEquals(winner.requestHash(), requestHash)) {
                 throw BusinessException.conflict(Map.of("currentVersion", "duplicate key"));
             }
-            if (winner.responseRef() == null) return new CreateResult(releaseId, releaseNo, bundleKey,
-                    compiled.irFormat(), compiled.compilerVersion(), bundle.keyId());
             Release prior = releases.findById(winner.responseRef()).orElseThrow(BusinessException::notFound);
             // 并发败者按幂等重放语义返回首次结果：无新写，仍按写操作留审计（key 态才落）
             writeAuditRecorder.recordSuccess("release", prior.id(), 201);

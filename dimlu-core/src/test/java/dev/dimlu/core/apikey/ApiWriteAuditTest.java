@@ -160,15 +160,17 @@ class ApiWriteAuditTest {
         RecordingRecorder recorder = new RecordingRecorder();
         recorder.keyState = true;
         TenantContext.setForApiKey(TENANT, KEY_ID, "req-release");
+        Fakes.FakeApps apps = new Fakes.FakeApps();
         ReleaseCommitter committer = new ReleaseCommitter(new Fakes.FakeReleases(),
-                new Fakes.FakeApps(), new FakeIdemRepo(new Fakes.FakeIdem()), recorder);
+                apps, new FakeIdemRepo(new Fakes.FakeIdem()), recorder);
         UUID appId = UUID.randomUUID();
+        apps.insert(new App(appId, TENANT, "audit-app", "审计应用", "active", 0, 0, 1));
         UUID releaseId = UUID.randomUUID();
         ApiWriteAuditEntry entry = recorder.entryOrNull("release", releaseId, 201);
-        boolean committed = committer.commit("idem-1", "hash-1", appId, UUID.randomUUID(),
+        long releaseNo = committer.commit("idem-1", "hash-1", appId, UUID.randomUUID(),
                 "bundlekey", 10, "ir", "structural-0.1.0", "schema", "digest", "[]",
-                "sig", "test-v1", releaseId, 1L, entry);
-        assertThat(committed).isTrue();
+                "sig", "test-v1", releaseId, entry);
+        assertThat(releaseNo).isGreaterThan(0L);
         assertThat(recorder.inserted).hasSize(1);
         assertThat(recorder.inserted.get(0).resourceType()).isEqualTo("release");
         assertThat(recorder.inserted.get(0).statusCode()).isEqualTo(201);
@@ -180,7 +182,7 @@ class ApiWriteAuditTest {
         assertThat(recorder.entryOrNull("release", releaseId, 201)).isNull();
         committer.commit("idem-2", "hash-2", appId, UUID.randomUUID(), "bundlekey2", 10, "ir",
                 "structural-0.1.0", "schema", "digest", "[]", "sig", "test-v1",
-                UUID.randomUUID(), 2L, null);
+                UUID.randomUUID(), null);
         assertThat(recorder.inserted).isEmpty();
     }
 

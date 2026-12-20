@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -59,6 +60,7 @@ public class DataRowService {
     public record RowView(UUID id, JsonNode data, long version, Instant createdAt, Instant updatedAt) {}
 
     /** #22：201 {id, version, createdAt}；无幂等键（重试产生两行，§4.2 声明）。 */
+    @Transactional
     public DataRow create(UUID appId, String modelId, JsonNode data) {
         assertApp(appId);
         JsonNode model = models.model(appId, modelId);
@@ -99,6 +101,7 @@ public class DataRowService {
     }
 
     /** #25：If-Match CAS；不符 409 + currentVersion（不自动覆盖）。 */
+    @Transactional
     public RowView patch(UUID appId, String modelId, UUID rowId, String ifMatch, JsonNode data) {
         assertApp(appId);
         JsonNode model = models.model(appId, modelId);
@@ -116,6 +119,7 @@ public class DataRowService {
     }
 
     /** #26：软删；重复删除第二次 404（重试安全）；跨模型 id 统一 404（QA-2 P1-2）。 */
+    @Transactional
     public UUID delete(UUID appId, String modelId, UUID rowId) {
         assertApp(appId);
         models.model(appId, modelId);
