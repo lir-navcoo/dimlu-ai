@@ -43,9 +43,21 @@ function readJson(path: string): unknown {
 function sourceFiles(dir: string): { file: string; content: string }[] {
   const srcDir = join(dir, 'src');
   if (!existsSync(srcDir)) return [];
-  return readdirSync(srcDir)
-    .filter((name) => /\.(ts|tsx|js|jsx)$/.test(name))
-    .map((name) => ({ file: `src/${name}`, content: readFileSync(join(srcDir, name), 'utf8') }));
+  // F-03：递归扫描 src 全子树（原实现只读顶层，深层源码可绕过 AST lint）。
+  // withFileTypes 区分目录与文件，相对路径用正斜杠保证 issue 的 file 字段跨平台一致。
+  const collect = (absDir: string, relDir: string): { file: string; content: string }[] => {
+    const out: { file: string; content: string }[] = [];
+    for (const entry of readdirSync(absDir, { withFileTypes: true })) {
+      const abs = join(absDir, entry.name);
+      const rel = relDir ? `${relDir}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) out.push(...collect(abs, rel));
+      else if (entry.isFile() && /\.(ts|tsx|js|jsx)$/.test(entry.name)) {
+        out.push({ file: `src/${rel}`, content: readFileSync(abs, 'utf8') });
+      }
+    }
+    return out;
+  };
+  return collect(srcDir, '');
 }
 
 /** dimlu-ext init：从 material-starter 复制骨架；目录已存在则拒绝覆盖并指名路径。 */

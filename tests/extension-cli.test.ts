@@ -71,6 +71,19 @@ describe('dimlu-ext CLI（AC-EX-08）', () => {
     rmSync(parent, { recursive: true, force: true });
   });
 
+  it('F-03：validate 递归扫描 src 子目录，不得用深层文件绕过 AST lint', () => {
+    const parent = tempDir('nested-ast');
+    const dir = join(parent, 'pkg');
+    expect(initCommand(dir).ok).toBe(true);
+    mkdirSync(join(dir, 'src/utils'), { recursive: true });
+    writeFileSync(join(dir, 'src/utils/hidden.ts'), 'export function load() { return globalThis["eval"]("1+1"); }\n', 'utf8');
+    const result = validateCommand(dir);
+    expect(result.ok).toBe(false);
+    expect(result.output).toContain('E-EXT-01');
+    expect(result.output).toContain('src/utils/hidden.ts:1');
+    rmSync(parent, { recursive: true, force: true });
+  });
+
   it('build 计算 codeHash、回填 Descriptor、产出可登记声明', () => {
     const parent = tempDir('build');
     const dir = join(parent, 'pkg');

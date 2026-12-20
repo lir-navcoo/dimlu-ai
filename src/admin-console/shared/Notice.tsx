@@ -27,10 +27,12 @@ export function EmptyBlock({ children }: { children: ReactNode }) {
 export function ErrorBlock({
   error,
   onRetry,
+  onDismiss,
   issues,
 }: {
   error: unknown;
   onRetry?: () => void;
+  onDismiss?: () => void;
   issues?: { path: string; code: string; message: string }[];
 }) {
   const notFound = error instanceof ApiClientError && error.httpStatus === 404;
@@ -50,6 +52,11 @@ export function ErrorBlock({
       {onRetry && (
         <Button variant="ghost" onClick={onRetry} aria-label="重试加载">
           重试
+        </Button>
+      )}
+      {onDismiss && (
+        <Button variant="ghost" onClick={onDismiss} aria-label="关闭错误提示">
+          关闭
         </Button>
       )}
     </div>

@@ -95,8 +95,10 @@ export function RowsPage({ appId, modelId }: { appId: string; modelId: string })
   const [conflict, setConflict] = useState<{ version: number; data: Record<string, unknown> } | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const { exporting, exportNotice, exportIssues, exportError, runExport, clearExportNotice } =
-    useModelExport(appId, modelId);
+  const {
+    exporting, exportNotice, exportIssues, exportError, runExport,
+    clearExportNotice, clearExportError,
+  } = useModelExport(appId, modelId);
 
   const openEdit = async (row: DataRowView) => {
     setFormError(null);
@@ -169,7 +171,9 @@ export function RowsPage({ appId, modelId }: { appId: string; modelId: string })
     }
   };
 
+  // F-04：加载错误（error）保留重试；导出错误（exportError）可关闭清空，不卡死整页。
   const shownError = error ?? exportError;
+  const isExportError = !error && exportError !== null;
 
   if (declarations.status === 'loading') return <LoadingRows label="正在读取模型声明…" />;
   if (declarations.status === 'no-release') return <EmptyBlock>{declarations.message}</EmptyBlock>;
@@ -238,7 +242,11 @@ export function RowsPage({ appId, modelId }: { appId: string; modelId: string })
       {loading ? (
         <LoadingRows />
       ) : shownError ? (
-        <ErrorBlock error={shownError} onRetry={refresh} />
+        <ErrorBlock
+          error={shownError}
+          onRetry={refresh}
+          onDismiss={isExportError ? clearExportError : undefined}
+        />
       ) : result && result.items.length === 0 ? (
         <EmptyBlock>没有匹配的数据行。</EmptyBlock>
       ) : (

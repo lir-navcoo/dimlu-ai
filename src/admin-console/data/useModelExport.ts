@@ -42,6 +42,15 @@ export function useModelExport(appId: string, modelId: string) {
   );
 
   const clearExportNotice = useCallback(() => setExportNotice(null), []);
+  // F-04（GLOBAL-REVIEW）：导出失败后错误态必须可清空，否则整页卡在 ErrorBlock。
+  // 一并清空 exportIssues，避免关闭错误后残留 field 级 issue。
+  const clearExportError = useCallback(() => {
+    setExportError(null);
+    setExportIssues([]);
+  }, []);
 
-  return { exporting, exportNotice, exportIssues, exportError, runExport, clearExportNotice };
+  return {
+    exporting, exportNotice, exportIssues, exportError, runExport,
+    clearExportNotice, clearExportError,
+  };
 }

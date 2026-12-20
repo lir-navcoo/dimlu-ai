@@ -107,6 +107,20 @@ describe('extension policy E-EXT-01..04 / E-EXT-09 (source AST)', () => {
     expect(lintSource('document["cookie"] = "a=b";\n')).toContain('E-EXT-03');
     expect(lintSource('const k = process.env.DIMLU_API_KEY;\n')).toContain('E-EXT-02');
   });
+  it('F-03 假阴性夹具：计算属性/括号成员访问不得绕过 E-EXT-01/03/04', () => {
+    const lintSource = (src: string) =>
+      checkExtensionPackage(descriptor(), [{ file: 'src/index.tsx', content: src }], ctx).map((i) => i.rule);
+    // globalThis["eval"](...) / window["eval"](...) —— 计算成员访问仍须命中 E-EXT-01
+    expect(lintSource('globalThis["eval"]("1+1");\n')).toContain('E-EXT-01');
+    expect(lintSource("window['eval']('1+1');\n")).toContain('E-EXT-01');
+    // el["innerHTML"] / el['outerHTML'] —— 括号成员访问仍须命中 E-EXT-04
+    expect(lintSource('el["innerHTML"] = "<b>x</b>";\n')).toContain('E-EXT-04');
+    expect(lintSource("el['outerHTML'] = '<b>x</b>';\n")).toContain('E-EXT-04');
+    // process["env"] —— 括号成员访问仍须命中 E-EXT-02
+    expect(lintSource('const k = process["env"].DIMLU_API_KEY;\n')).toContain('E-EXT-02');
+    // 模板字符串键同理
+    expect(lintSource('globalThis[`eval`]("1+1");\n')).toContain('E-EXT-01');
+  });
   it('diagnostics expose file:line:rule and map to normalized reason', () => {
     const issues = checkExtensionPackage(descriptor({ capabilities: ['data'] }), [{ file: 'src/index.tsx', content: samples.fetchBad }], ctx);
     expect(issues.some((i) => i.file === 'src/index.tsx' && i.line > 0)).toBe(true);
