@@ -1,0 +1,37 @@
+name: 真库 E2E 门禁
+
+# GLOBAL-REVIEW F-P1-1/F-P1-7：真库 E2E 入 CI。
+# 覆盖：mapper record 映射 + 事务副作用落库（createRow/patchRow/getRow）+ A-2 deadletter→failed 收敛
+#       + at-most-once。隔离栈一次性容器，run-e2e.sh 的 trap 保证清理。
+# 失败即停：任一冒烟 FAIL → job 失败。
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  live-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+
+      - name: 确认 Docker 可用
+        run: docker version --format '{{.Server.Version}}'
+
+      - name: 跑真库 E2E 冒烟（自包含隔离栈）
+        run: bash scripts/e2e/run-e2e.sh
+        env:
+          E2E_CONVERGE_TIMEOUT_MS: "50000"
+
+      - name: 失败时保留容器日志（排障用）
+        if: failure()
+        run: |
+          for c in dimlu-e2e-core dimlu-e2e-pg dimlu-e2e-compiler; do
+            echo "===== $c ====="
+            docker logs "$c" 2>&1 | tail -80 || true
+          done
