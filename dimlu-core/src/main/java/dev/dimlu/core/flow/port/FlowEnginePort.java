@@ -47,6 +47,18 @@ public interface FlowEnginePort {
     /** 流程变量（供 lastError/initiator 回显；单点内调用）。 */
     List<HistoricVariableInstance> variablesOf(String processInstanceId);
 
+    /** A-2 收敛：deadletter 作业投影（processInstanceId + 失败原因），供后台扫描 job 消费。 */
+    record DeadletterInfo(String processInstanceId, String tenantId, String exceptionMessage) {}
+
+    /** A-2 收敛：列出全部 deadletter 作业（无租户过滤——扫描 job 按每条的 tenantId 归属处理）。 */
+    List<DeadletterInfo> listDeadletters();
+
+    /**
+     * A-2 收敛：把 deadletter 对应的运行实例标记为 failed——写 lastError 变量 + 终止实例
+     * （deleteReason 落 ACT_HI，stateOf 据此判 failed）。返回 true=本次收敛；false=实例已结束/不存在（幂等）。
+     */
+    boolean convergeDeadletter(String processInstanceId, String reason);
+
     /** 取消旧定义的 timer start event job（发布切换裁定 A：旧版跑完 + 旧 timer 取消）。 */
     int cancelTimerJobs(UUID tenantId, String processDefinitionId);
 

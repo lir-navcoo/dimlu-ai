@@ -52,6 +52,9 @@ public final class FlowFakes {
         public final List<Map<String, Object>> startedVariables = new ArrayList<>();
         public long unfinishedCount = 0;
         public String nextInstanceId = "run-1";
+        /** A-2 收敛：预置的 deadletter 作业 + 已收敛的实例集合。 */
+        public final List<DeadletterInfo> deadletters = new ArrayList<>();
+        public final java.util.Set<String> convergedInstances = new java.util.LinkedHashSet<>();
 
         @Override
         public DeploymentInfo deploy(UUID tenantId, String flowId, String deploymentName, String bpmnXml) {
@@ -91,6 +94,14 @@ public final class FlowFakes {
         @Override
         public List<org.flowable.variable.api.history.HistoricVariableInstance> variablesOf(
                 String processInstanceId) { return List.of(); }
+
+        @Override
+        public List<DeadletterInfo> listDeadletters() { return new ArrayList<>(deadletters); }
+
+        @Override
+        public boolean convergeDeadletter(String processInstanceId, String reason) {
+            return convergedInstances.add(processInstanceId); // 幂等：重复收敛返回 false
+        }
 
         @Override
         public int cancelTimerJobs(UUID tenantId, String processDefinitionId) {

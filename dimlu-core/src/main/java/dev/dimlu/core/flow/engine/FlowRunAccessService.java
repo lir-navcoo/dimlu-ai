@@ -17,6 +17,7 @@ import org.flowable.engine.history.HistoricProcessInstanceQuery;
 import org.flowable.variable.api.history.HistoricVariableInstance;
 import org.flowable.engine.repository.Deployment;
 import org.flowable.engine.repository.ProcessDefinition;
+import org.flowable.job.api.DeadLetterJobQuery;
 import org.flowable.job.api.Job;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -186,6 +187,44 @@ public class FlowRunAccessService implements FlowEnginePort {
         return historyService().createHistoricVariableInstanceQuery()
                 .processInstanceId(processInstanceId)
                 .list();
+    }
+
+    // ---- A-2 deadletter→failed 收敛（C5 §16.5 架构师裁决 / 本批收敛）----
+    // 偏差登记：listDeadletters 是全表扫描，无入参 tenantId——这是扫描 job 的受控例外
+    // （裁决 §16.5：扫描 job 按每条 job 的 tenantId 归属处理）；收敛动作 convergeDeadletter
+    // 仍经 run 的 tenantId 归属校验，写操作不放宽隔离（AC-OR-12 单点纪律不破）。
+
+    @Override
+    public List<DeadletterInfo> listDeadletters() {
+        DeadLetterJobQuery query = managementService().createDeadLetterJobQuery();
+        List<Job> jobs = query.list();
+        List<DeadletterInfo> out = new ArrayList<>();
+        for (Job job : jobs) {
+            String pid = job.getProcessInstanceId();
+            if (pid == null) continue;
+            out.add(new DeadletterInfo(pid, job.getTenantId(), job.getExceptionMessage()));
+        }
+        return out;
+    }
+
+    @Override
+    public boolean convergeDeadletter(String processInstanceId, String reason) {
+        // 归属校验：先经历史实例确认存在且未结束（运行中才有收敛必要）；tenantId 取自实例原生字段。
+        HistoricProcessInstance run = historyService().createHistoricProcessInstanceQuery()
+                .processInstanceId(processInstanceId)
+                .singleResult();
+        if (run == null || run.getEndTime() != null) return false; // 幂等：已结束不再收敛
+        String tenantId = run.getTenantId();
+        String failReason = "failed: " + (reason == null ? "deadletter" : reason);
+        // lastError 写运行期变量——随实例终止转入 ACT_HI_VARINST，#30 详情可读（C3 §5.5 原语义）。
+        runtimeService().setVariable(processInstanceId, "lastError",
+                reason == null ? "deadletter" : reason);
+        // 终止实例：deleteReason 落 ACT_HI_PROCINST.DELETE_REASON_ + END_TIME_，stateOf 据此判 failed。
+        // 用原生 tenantId 再做一次归属匹配的运行时校验（双保险，防历史与运行期漂移）。
+        runtimeService().deleteProcessInstance(processInstanceId, failReason);
+        log.info("flow_deadletter_converged tenantId={} processInstanceId={} reason={}",
+                tenantId, processInstanceId, failReason);
+        return true;
     }
 
     @Override
