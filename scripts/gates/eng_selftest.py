@@ -146,6 +146,45 @@ CLEAN = {
         "export const ROUTES = [{ id: 'login', pattern: '/login' }];\n",
 }
 
+# 假阴性夹具（GLOBAL-REVIEW F-P1-5）：E08/E25/E26/E29 原为文件级 scope——
+# 同一文件里只要有一个端点带守护 token，整文件所有端点都被豁免。这些夹具刻意构造
+# 「端点 A 有守护 + 端点 B 无守护」：正确实现必须在端点 B 命中，文件级实现会漏报。
+# 每条夹具都必须命中对应规则，否则该规则的结构性假阴性回归。
+FALSE_NEGATIVE = {
+    "E08": {"src/routes/mixed_auth.ts":
+            "router.get('/public-health', requireAuth, (req, res) => res.json({ ok: 1 }));\n"
+            "router.post('/transfer', async (req, res) => {\n"
+            "  await db.insert('transfers', req.body);\n"
+            "  res.json({ ok: true });\n});\n"},
+    "E25": {"src/routes/mixed_hook.ts":
+            "router.post('/webhook/stripe', verifySignature, (req, res) => res.json({ ok: 1 }));\n"
+            "router.post('/webhook/paypal', async (req, res) => {\n"
+            "  await handle(req.body);\n"
+            "  res.json({ ok: true });\n});\n"},
+    "E26": {"src/api/mixed_oauth.ts":
+            "app.get('/oauth/google', (req, res) => {\n"
+            "  const state = randomState();\n"
+            "  res.redirect('/authorize?state=' + state);\n});\n"
+            "app.get('/oauth/github', (req, res) => res.redirect('/authorize?redirect_uri=' + req.query.uri));\n"},
+    "E29": {"src/routes/mixed_limit.ts":
+            "router.post('/login', rateLimit({ max: 5 }), (req, res) => res.json({ ok: 1 }));\n"
+            "router.post('/reset-password', async (req, res) => {\n"
+            "  const ok = await verify(req.body);\n"
+            "  res.json({ ok });\n});\n"},
+}
+
+# 端点级 waiver 精确性夹具（F-P1-5 配套）：文件头/另一端的 waiver 不得豁免无守护端点；
+# 只有紧邻该端点上方的 SECURITY-WAIVER 才生效。这些夹具必须命中对应规则。
+WAIVER_NEGATIVE = {
+    "E29": {"src/routes/waiver_scope.ts":
+            "// SECURITY-WAIVER E29: 文件头声明（不应豁免端点）\n"
+            "// SECURITY-WAIVER E29: login 由账号锁定替代（端点级声明）\n"
+            "router.post('/login', (req, res) => res.json({ ok: 1 }));\n"
+            "router.post('/reset-password', async (req, res) => {\n"
+            "  const ok = await verify(req.body);\n"
+            "  res.json({ ok });\n});\n"},
+}
+
 SKIP = {
     "G15": "G15 属于主门禁，不在本文件范围",
 }
@@ -200,6 +239,26 @@ def main(argv):
             extra = ("（顺带命中 " + "、".join(sorted(hits)) + "）") if hits else ""
             rows.append((gid, "MISS", "坏样本未报——这条规则可能已失效" + extra))
             fail += 1
+        # 假阴性夹具：同文件一端点有守护、一端点无守护，必须命中后者（文件级 scope 会漏报）。
+        if gid in FALSE_NEGATIVE:
+            fn_hits = case(FALSE_NEGATIVE[gid])
+            if gid in fn_hits:
+                rows.append((gid + "-FN", "OK", "假阴性夹具已报（端点级 scope 生效）"))
+                ok += 1
+            else:
+                rows.append((gid + "-FN", "MISS",
+                             "假阴性夹具未报——文件级 scope 让无守护端点整文件豁免"))
+                fail += 1
+        # waiver 精确性夹具：一端点有紧邻 waiver、另一端点无 → 必须命中无 waiver 的端点。
+        if gid in WAIVER_NEGATIVE:
+            wn_hits = case(WAIVER_NEGATIVE[gid])
+            if gid in wn_hits:
+                rows.append((gid + "-WN", "OK", "waiver 作用域夹具已报（未跨端点误豁免）"))
+                ok += 1
+            else:
+                rows.append((gid + "-WN", "MISS",
+                             "waiver 跨端点误豁免——文件头/另一端的 waiver 放过了无守护端点"))
+                fail += 1
 
     if not only:
         clean = case(CLEAN)

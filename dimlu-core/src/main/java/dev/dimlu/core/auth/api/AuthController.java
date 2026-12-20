@@ -1,6 +1,5 @@
 package dev.dimlu.core.auth.api;
-// SECURITY-WAIVER E29: 登录路径 rate-limiter 类门禁由账号锁定替代（AC-JWT-04）；
-// IP 限流显式不做（P2-SPEC-JWT §13）。refresh 原文只在内存流转，不入日志（E16）。
+// refresh 原文只在内存流转，不入日志（E16）。
 
 import java.time.Duration;
 import java.util.Map;
@@ -38,6 +37,8 @@ public class AuthController {
     public record LoginRequest(String username, String password) {}
 
     /** #16：200 {accessToken, tokenType, expiresIn:900, user} + Set-Cookie（HttpOnly/Secure/Strict/Path/Max-Age）。 */
+    // SECURITY-WAIVER E29: 登录路径 rate-limiter 由账号锁定替代（AC-JWT-04：连续 5 次失败锁 15min，users.failed_attempts）；
+    // IP 限流显式不做（P2-SPEC-JWT §13，解除条件：公网暴露或开放注册回签）。端点级精确登记，非整文件豁免。
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<Object>> login(@RequestBody LoginRequest req) {
         AuthService.LoginResult r = service.login(req.username(), req.password());

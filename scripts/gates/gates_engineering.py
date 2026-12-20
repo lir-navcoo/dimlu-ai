@@ -203,6 +203,47 @@ def block_after(ls: list[str], idx: int, maxlen: int = 12) -> list[str]:
     return out
 
 
+def has_endpoint_waiver(ls: list[str], line: int, rule: str) -> bool:
+    """端点级显式豁免声明（F-P1-5）：检查端点行紧邻上方注释块是否含 `SECURITY-WAIVER <rule>`。
+
+    纪律：豁免必须精确绑定到端点（不是文件级单关键词误豁免），且带规则编号。
+    注释在方法上方相邻行（允许空行/其他注释），不认文件头的远距离声明——
+    避免「文件头一个 waiver 注释豁免整文件所有端点」回到文件级假阴性。
+    """
+    i = line - 2  # line 是 1-based，端点行的上一行
+    while i >= 0:
+        s = ls[i].strip()
+        if not s:
+            i -= 1
+            continue
+        if not (s.startswith("//") or s.startswith("#") or s.startswith("*")):
+            break
+        if re.search(r"SECURITY-WAIVER\s+" + re.escape(rule) + r"\b", s):
+            return True
+        i -= 1
+    return False
+
+
+def endpoint_windows(txt: str, pattern: re.Pattern, maxlen: int = 14) -> list[tuple[int, str]]:
+    """端点级 scope（GLOBAL-REVIEW F-P1-5）：为每个路由声明生成独立检查窗口。
+
+    返回 [(起始行号, 该端点窗口文本), ...]。窗口 = 路由声明行本身 + 按缩进归属的块内行；
+    单行箭头函数（如 `router.get('/x', guard, cb)`）窗口即该行。这样「同文件一端点有守护、
+    一端点无守护」时，无守护端点有自己独立的窗口，不会被另一个端点的 token 整文件豁免。
+
+    对 windows 逐条判断：只有该端点自身窗口含守护 token 才算受保护。
+    """
+    ls = txt.splitlines()
+    out = []
+    for m in pattern.finditer(txt):
+        idx = txt.count("\n", 0, m.start())
+        if idx >= len(ls):
+            continue
+        window = ls[idx] + "\n" + "\n".join(block_after(ls, idx, maxlen))
+        out.append((idx + 1, window))
+    return out
+
+
 # ── E01 入口参数未校验 ─────────────────────────────────────────────────
 
 VALIDATOR = re.compile(
@@ -460,22 +501,53 @@ PUBLIC_OK = re.compile(r"(?i)(public|health|ping|login|signin|register|signup|we
                        r"oauth|callback|metrics|favicon|robots|sitemap)")
 
 
+GLOBAL_AUTH_REGISTRATION = re.compile(
+    r"(?i)(addInterceptor\s*\(\s*\w*(auth|tenant|security|login|guard)\w*|"
+    r"addFilter\s*\([^)]*(auth|security|jwt)|"
+    r"app\.use\s*\(\s*\w*(auth|passport|jwt)\w*)")
+GLOBAL_AUTH_PATH = re.compile(r"(?i)(addPathPatterns|/api|/internal)")
+
+
+def has_global_auth_interceptor(ctx) -> bool:
+    """检测项目是否用全局鉴权拦截器/过滤器覆盖 API 路径（Spring Boot 常见架构）。
+
+    这类项目 Controller 方法本身不带鉴权注解——鉴权由注册在 WebMvcConfig 的
+    TenantInterceptor 统一覆盖 /api/**。此时端点级「方法体内查 token」会全量误报，
+    应识别为架构性保护（不是放行缺陷）。Node/Express 无全局注册的场景不受影响，
+    仍走端点级逐路由检查（F-P1-5 假阴性夹具即此类）。
+    """
+    for p in ctx.files:
+        if ctx.is_test(p):
+            continue
+        txt = ctx.text(p)
+        if GLOBAL_AUTH_REGISTRATION.search(txt) and GLOBAL_AUTH_PATH.search(txt):
+            return True
+    return False
+
+
 def e08_route_auth(ctx):
     out = []
+    global_auth = has_global_auth_interceptor(ctx)
     for p in ctx.files:
         if not ctx.is_backend(p):
             continue
         txt = ctx.text(p)
-        m = ROUTE_DEF.search(txt)
-        if not m:
-            continue
-        if AUTH_TOKEN.search(txt):
-            continue
         rel = ctx.rel(p)
+        # 文件级公开端点豁免保留（public/login 路由文件整体允许无鉴权），避免改动既有误报基线。
         if PUBLIC_OK.search(rel):
             continue
-        line = txt.count("\n", 0, m.start()) + 1
-        out.append(hit(rel, line, "路由文件未见任何鉴权/权限判断", "P0"))
+        # 全局鉴权拦截器覆盖的 Spring 项目：Controller 端点由拦截器统一保护，
+        # 端点级方法体内查 token 会全量误报——架构性豁免（E25/E29 仍逐端点检查）。
+        if global_auth and p.suffix == ".java":
+            continue
+        # 端点级 scope（F-P1-5）：逐路由声明检查其自身窗口，不再整文件豁免。
+        ls = txt.splitlines()
+        for line, window in endpoint_windows(txt, ROUTE_DEF):
+            if AUTH_TOKEN.search(window):
+                continue
+            if has_endpoint_waiver(ls, line, "E08"):
+                continue
+            out.append(hit(rel, line, "路由端点未见鉴权/权限判断（端点级）", "P0"))
     return out
 
 
@@ -935,8 +1007,11 @@ WEBHOOK_HINT = re.compile(r"(?i)webhook|callback|notify_url|/hook")
 ROUTE_WITH_HOOK = re.compile(
     r"(?i)(\.(post|get|put|route)\s*\(\s*['\"`][^'\"`]*(hook|callback|notify)[^'\"`]*['\"`]"
     r"|@\w*(app|router|bp|blueprint)\.(post|get)\s*\(\s*['\"][^'\"]*(hook|callback)"
-    r"|@(Post|Get)Mapping\s*\(\s*['\"][^'\"]*(hook|callback)"
+    r"|@(Post|Get)Mapping\s*\(\s*['\"](?![^'\"]*\{[^}]*hook[^}]*\})[^'\"]*(hook|callback)"
     r"|(def|function|func)\s+\w*(webhook|callback)\w*\s*\()")
+# 上面对 @*Mapping 增加负向断言：路径参数 {hookId} 是「webhook 资源的管理面 CRUD」，
+# 不是回调入口（真回调入口形如 /webhook/{hookId} 或 /hooks/ingest，hook 是路径段而非参数名）。
+# 端点级 scope 下，/{hookId}/rotate 之类管理端点不应被 E25 要求验签（它走 JWT 用户态）。
 SIGN_VERIFY = re.compile(
     r"(?i)(createHmac|hmac\.new|hmac\.compare_digest|timingSafeEqual|verifySignature|"
     r"constructEvent|check_sign|signature|\bx-signature|wechatpay-signature|"
@@ -949,13 +1024,14 @@ def e25_webhook_signature(ctx):
         if not ctx.is_backend(p):
             continue
         txt = ctx.text(p)
-        m = ROUTE_WITH_HOOK.search(txt)
-        if not m:
-            continue
-        if SIGN_VERIFY.search(txt):
-            continue
-        line = txt.count("\n", 0, m.start()) + 1
-        out.append(hit(ctx.rel(p), line, "回调路由未见验签（可伪造事件）", "P0"))
+        # 端点级 scope（F-P1-5）：逐回调端点检查自身窗口，另一端点验签不豁免本端点。
+        ls = txt.splitlines()
+        for line, window in endpoint_windows(txt, ROUTE_WITH_HOOK):
+            if SIGN_VERIFY.search(window):
+                continue
+            if has_endpoint_waiver(ls, line, "E25"):
+                continue
+            out.append(hit(ctx.rel(p), line, "回调端点未见验签（可伪造事件，端点级）", "P0"))
     return out
 
 
@@ -971,13 +1047,14 @@ def e26_oauth_state(ctx):
         if not ctx.is_backend(p):
             continue
         txt = ctx.text(p)
-        if not OAUTH_HINT.search(txt):
-            continue
-        if STATE_TOKEN.search(txt):
-            continue
-        m = OAUTH_HINT.search(txt)
-        line = txt.count("\n", 0, m.start()) + 1
-        out.append(hit(ctx.rel(p), line, "OAuth 流程未见 state/PKCE（可被 CSRF 绑定劫持）", "P0"))
+        # 端点级 scope（F-P1-5）：逐 OAuth 流程入口检查自身窗口；另一路由的 state 不豁免本路由。
+        ls = txt.splitlines()
+        for line, window in endpoint_windows(txt, OAUTH_HINT):
+            if STATE_TOKEN.search(window):
+                continue
+            if has_endpoint_waiver(ls, line, "E26"):
+                continue
+            out.append(hit(ctx.rel(p), line, "OAuth 流程未见 state/PKCE（可被 CSRF 绑定劫持，端点级）", "P0"))
     return out
 
 
@@ -1055,15 +1132,25 @@ def e29_rate_limit(ctx):
         if not ctx.is_backend(p):
             continue
         txt = ctx.text(p)
-        if not SERVER_ROUTE_HANDLER.search(txt):
-            continue
-        if not SENSITIVE_ROUTE.search(txt):
-            continue
-        if RATE_LIMIT.search(txt):
-            continue
-        m = SENSITIVE_ROUTE.search(txt)
-        line = txt.count("\n", 0, m.start()) + 1
-        out.append(hit(ctx.rel(p), line, "登录/短信/支付类端点未见速率限制", "P0"))
+        ls = txt.splitlines()
+        # 端点级 scope（F-P1-5）：逐敏感路由字面量检查其所属路由声明窗口；
+        # 另一路由的限流 token 不豁免本敏感端点。
+        for sm in SENSITIVE_ROUTE.finditer(txt):
+            sidx = txt.count("\n", 0, sm.start())
+            # 向上找最近的路由声明行（同一语句，通常就是当前行或前一行）
+            route_idx = None
+            for j in range(sidx, max(-1, sidx - 3), -1):
+                if SERVER_ROUTE_HANDLER.search(ls[j]):
+                    route_idx = j
+                    break
+            if route_idx is None:
+                continue  # 非服务端路由注册（如前端 route table），不判
+            window = ls[route_idx] + "\n" + "\n".join(block_after(ls, route_idx, 14))
+            if RATE_LIMIT.search(window):
+                continue
+            if has_endpoint_waiver(ls, route_idx + 1, "E29"):
+                continue  # 端点级显式豁免（SECURITY-WAIVER E29 紧邻端点上方，带理由）
+            out.append(hit(ctx.rel(p), route_idx + 1, "登录/短信/支付类端点未见速率限制（端点级）", "P0"))
     return out
 
 
