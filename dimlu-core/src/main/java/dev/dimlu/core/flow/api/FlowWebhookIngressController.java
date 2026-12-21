@@ -55,8 +55,7 @@ public class FlowWebhookIngressController {
             @RequestHeader(value = "X-Hook-Secret", required = false) String secret,
             @RequestHeader(value = "X-Dimlu-Request-Id", required = false) String requestId,
             @RequestBody(required = false) JsonNode body) {
-        // 模式门：env 无真实认证主体（§8.2）
-        if (authModeGuard.mode() == AuthModeGuard.Mode.ENV) throw BusinessException.notFound();
+        // P5 env 退役：env 模式门已删除；入站面鉴权 = X-Hook-Secret 验签（§8.2）。
         // 归属解析 + 验签（无会话入站面，api_keys 先例）：X-Hook-Secret 常量时间比较在本方法
         // 显式可见（verifySignatureAndResolve——sha256(presented) vs 库内 hash）；hook 不存在/未启用
         // 统一 404（app 不存在与 hook 不存在同形，不泄漏差异）；secret 不符 401。

@@ -1,5 +1,5 @@
 package dev.dimlu.core.release.api;
-// SECURITY-WAIVER E08: 认证由认证拦截器承担（dimlu.auth.mode=jwt 下 Bearer 强制，P2-SPEC-JWT §4.3）；mode=env 沿用 P1 §1.3 显式风险；租户隔离由 TenantLineInnerInterceptor 按 tenant_id 过滤（E09）。
+// SECURITY-WAIVER E08: 认证由认证拦截器承担（dimlu.auth.mode=jwt 下 Bearer 强制，P2-SPEC-JWT §4.3）（env 模式已退役）；租户隔离由 TenantLineInnerInterceptor 按 tenant_id 过滤（E09）。
 // 响应只含 bundle.cache.{hit,miss,bad_value,redis_failure,store_fallback} 五个进程级聚合计数（BundleCacheStats.snapshot），供 QA 与 X-Bundle-Cache 响应头交叉验证缓存命中（#107a）；不含业务数据、租户标识或 token。
 // 边界：若部署变为公网可达或多租户，须迁至 /internal/** 或加鉴权并按 tenant 分键。
 

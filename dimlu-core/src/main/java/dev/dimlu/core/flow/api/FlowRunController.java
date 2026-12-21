@@ -113,9 +113,9 @@ public class FlowRunController {
         return ApiResponse.ok(runs.detail(TenantContext.tenantId(), appId, processInstanceId));
     }
 
-    /** env 模式流程面不可用（§4.3：env 无真实认证主体，自动化写生产数据无审计主体）。 */
+    /** P5 env 退役：env 模式门已删除；流程面鉴权由 TenantInterceptor + RoleAuthorizer 统一承担。 */
     private void guard() {
-        if (authModeGuard.mode() == AuthModeGuard.Mode.ENV) throw BusinessException.notFound();
+        // no-op（保留方法签名，调用点不变；env 模式已不存在）
     }
 
     private static BusinessException rateLimited(FlowRateLimiter.Decision decision) {

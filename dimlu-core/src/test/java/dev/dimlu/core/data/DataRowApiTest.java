@@ -47,7 +47,6 @@ class DataRowApiTest {
 
     private DataFakes.FakeRows rows;
     private MockMvc mvc;
-    private MockMvc envMvc;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -61,8 +60,6 @@ class DataRowApiTest {
         DataRowService service = new DataRowService(rows, resolver, new DataRowValidator(), apps);
         mvc = MockMvcBuilders.standaloneSetup(new DataRowController(service, jwtGuard(), Fakes.envRoleAuthorizer()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
-        envMvc = MockMvcBuilders.standaloneSetup(new DataRowController(service, envGuard(), Fakes.envRoleAuthorizer()))
-                .setControllerAdvice(new GlobalExceptionHandler()).build();
         TenantContext.set(TENANT, USER, "req-data");
     }
 
@@ -73,13 +70,6 @@ class DataRowApiTest {
         return new AuthModeGuard(props);
     }
 
-    private static AuthModeGuard envGuard() {
-        DimluProperties props = new DimluProperties();
-        props.setTenantId(TENANT);
-        props.setUserId(USER);
-        props.getAuth().setMode("env");
-        return new AuthModeGuard(props);
-    }
 
     private static JsonNode document() throws Exception {
         return MAPPER.readTree("""
@@ -180,14 +170,6 @@ class DataRowApiTest {
                 .andExpect(status().isBadRequest());
         mvc.perform(get("/api/v1/apps/{app}/data/orders", APP).param("limit", "101"))
                 .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void keyStateIsHiddenByC7GateAndEnvModeDataPlaneUnavailable() throws Exception {
-        // env 模式数据面不可用（§4.1）；C7 key 态 404 由 ApiKeyOpenApiGateTest 覆盖
-        envMvc.perform(get("/api/v1/apps/{app}/data/orders", APP))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
     }
 
     /** QA-2 P1-1/P1-2 定向回归：非数字 gt -> 400；跨模型 delete -> 404；正常 gt/delete 不回归。 */

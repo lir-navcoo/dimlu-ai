@@ -174,10 +174,14 @@ class SigningKeyRingTest {
         assertFalse(ex.getMessage().contains(S1));
     }
 
+    /** P5 env 退役：探针 props 改 jwt 模式（tenant/user 不再从 env 注入，改由 users 表迭代）。 */
+    private static final UUID PROBE_TENANT = UUID.fromString("11111111-1111-1111-1111-111111111111");
+
     private static DimluProperties probeProps(boolean enabled) {
         DimluProperties p = new DimluProperties();
-        p.setTenantId(UUID.fromString("11111111-1111-1111-1111-111111111111"));
-        p.setUserId(UUID.fromString("22222222-2222-2222-2222-222222222222"));
+        p.getAuth().setMode("jwt");
+        p.getAuth().setJwtSecret(S1.getBytes().length >= 32 ? S1
+                : "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
         p.setSigningActiveKid("k1");
         p.setSigningSecret(S1);
         p.setSigningAcceptedKeys("{}");
@@ -202,7 +206,8 @@ class SigningKeyRingTest {
         };
     }
 
-    private static dev.dimlu.core.auth.port.UserRepository noUsers() {
+    /** P5：jwt 探针从 users 表迭代租户；提供一个 active user 使 runPerTenant 走真实路径。 */
+    private static dev.dimlu.core.auth.port.UserRepository oneProbeUser() {
         return new dev.dimlu.core.auth.port.UserRepository() {
             @Override public Optional<dev.dimlu.core.auth.domain.AuthUser> findByUsername(String username) {
                 return Optional.empty();
@@ -213,7 +218,8 @@ class SigningKeyRingTest {
             @Override public void recordFailedAttempt(UUID userId) { }
             @Override public void resetFailures(UUID userId) { }
             @Override public List<dev.dimlu.core.auth.domain.ActiveTenantUser> findActiveUsersByTenant() {
-                return List.of();
+                return List.of(new dev.dimlu.core.auth.domain.ActiveTenantUser(PROBE_TENANT,
+                        UUID.randomUUID()));
             }
         };
     }
@@ -226,8 +232,8 @@ class SigningKeyRingTest {
         TenantContext.set(UUID.randomUUID(), UUID.randomUUID(), "before-probe");
         try {
             new SigningKeyCoverageProbe(new SigningKeyRing(props), probeRepo(List.of("k1"), seen), props,
-                    new AuthModeGuard(props), noUsers()).run(null);
-            assertEquals(props.getTenantId(), seen.get());
+                    new AuthModeGuard(props), oneProbeUser()).run(null);
+            assertEquals(PROBE_TENANT, seen.get());
             assertThrows(IllegalStateException.class, TenantContext::tenantId);
         } finally {
             TenantContext.clear();
@@ -239,14 +245,14 @@ class SigningKeyRingTest {
         DimluProperties disabled = probeProps(false);
         AtomicReference<UUID> seen = new AtomicReference<>();
         new SigningKeyCoverageProbe(new SigningKeyRing(disabled), probeRepo(List.of("missing"), seen), disabled,
-                new AuthModeGuard(disabled), noUsers()).run(null);
+                new AuthModeGuard(disabled), oneProbeUser()).run(null);
         assertEquals(null, seen.get(), "关闭开关时不得访问数据库");
 
         DimluProperties enabled = probeProps(true);
         IllegalStateException ex = assertThrows(IllegalStateException.class,
                 () -> new SigningKeyCoverageProbe(new SigningKeyRing(enabled),
                         probeRepo(List.of("missing"), new AtomicReference<>()), enabled,
-                        new AuthModeGuard(enabled), noUsers()).run(null));
+                        new AuthModeGuard(enabled), oneProbeUser()).run(null));
         assertTrue(ex.getMessage().contains("missing"));
         TenantContext.clear();
     }

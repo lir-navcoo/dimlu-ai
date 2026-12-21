@@ -43,7 +43,6 @@ class FlowRunApiTest {
     private static final UUID APP = UUID.randomUUID();
 
     private MockMvc mvc;
-    private MockMvc envMvc;
     private FlowFakes.FakeEngine engine;
     private FlowRunQueryService queries;
 
@@ -68,8 +67,6 @@ class FlowRunApiTest {
 
         mvc = MockMvcBuilders.standaloneSetup(new FlowRunController(triggers, queries, limiter, jwtGuard(), Fakes.envRoleAuthorizer()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
-        envMvc = MockMvcBuilders.standaloneSetup(new FlowRunController(triggers, queries, limiter, envGuard(), Fakes.envRoleAuthorizer()))
-                .setControllerAdvice(new GlobalExceptionHandler()).build();
         TenantContext.set(TENANT, USER, "req-run");
     }
 
@@ -80,13 +77,6 @@ class FlowRunApiTest {
         return new AuthModeGuard(props);
     }
 
-    private static AuthModeGuard envGuard() {
-        DimluProperties props = new DimluProperties();
-        props.setTenantId(TENANT);
-        props.setUserId(USER);
-        props.getAuth().setMode("env");
-        return new AuthModeGuard(props);
-    }
 
     @Test
     void manualRunStartsWith202AndRunId() throws Exception {
@@ -235,12 +225,4 @@ class FlowRunApiTest {
                 .andExpect(status().isNotFound()); // 跨租户/不存在统一 404（§5.4）
     }
 
-    @Test
-    void envModeIs404Everywhere() throws Exception {
-        envMvc.perform(post("/api/v1/apps/{app}/flows/kickoff/run", APP)
-                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isNotFound());
-        envMvc.perform(get("/api/v1/apps/{app}/flow-runs", APP))
-                .andExpect(status().isNotFound());
-    }
 }

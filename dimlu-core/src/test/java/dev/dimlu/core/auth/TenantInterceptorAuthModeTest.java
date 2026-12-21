@@ -23,7 +23,7 @@ import dev.dimlu.core.common.context.TenantInterceptor;
 
 /**
  * 双模式分派（P2-SPEC-JWT §7.1 / §4.3 / AC-JWT-05/09/16）：
- * env 模式逐字节回归（env 注入不变）；jwt 模式 tid/sub 只信 JWT claims、401 带 WWW-Authenticate。
+ * jwt 模式 tid/sub 只信 JWT claims、401 带 WWW-Authenticate（P5 env 模式已退役，env 用例删除）。
  */
 class TenantInterceptorAuthModeTest {
 
@@ -45,39 +45,6 @@ class TenantInterceptorAuthModeTest {
     private static TenantInterceptor jwtInterceptor() {
         return new TenantInterceptor(new DimluProperties(), AuthApiTest.guardForJwtMode(),
                 new JwtCodec(AuthApiTest.guardForJwtMode()), new ObjectMapper());
-    }
-
-    /** env 模式：guard 与 interceptor 共享同一 props（与 Spring 装配一致）。 */
-    private static TenantInterceptor envInterceptor() {
-        DimluProperties props = new DimluProperties();
-        props.setTenantId(TENANT);
-        props.setUserId(USER);
-        props.getAuth().setMode("env");
-        AuthModeGuard guard = new AuthModeGuard(props);
-        return new TenantInterceptor(props, guard, new JwtCodec(guard), new ObjectMapper());
-    }
-
-    private static AuthModeGuard envGuard() {
-        DimluProperties props = new DimluProperties();
-        props.setTenantId(TENANT);
-        props.setUserId(USER);
-        props.getAuth().setMode("env");
-        return new AuthModeGuard(props);
-    }
-
-    // ---- AC-JWT-16：env 模式行为与 P1 一致（env 注入，无 token 校验）----
-
-    @Test
-    void envModeInjectsFromPropertiesIgnoringBearer() throws IOException {
-        TenantInterceptor interceptor = envInterceptor();
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/apps");
-        request.addHeader("Authorization", "Bearer garbage-token");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        boolean proceed = interceptor.preHandle(request, response, new Object());
-        assertThat(proceed).isTrue();
-        assertThat(TenantContext.tenantId()).isEqualTo(TENANT);
-        assertThat(TenantContext.userId()).isEqualTo(USER);
-        assertThat(response.getStatus()).isEqualTo(200);
     }
 
     // ---- AC-JWT-05：jwt 模式无 Authorization -> 401 missing_token + WWW-Authenticate ----
@@ -153,12 +120,4 @@ class TenantInterceptorAuthModeTest {
         }
     }
 
-    @Test
-    void envModeSkipsAuthPathsUnchanged() throws IOException {
-        TenantInterceptor interceptor = envInterceptor();
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/auth/login");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        assertThat(interceptor.preHandle(request, response, new Object())).isTrue();
-        assertThat(TenantContext.tenantId()).isEqualTo(TENANT);
-    }
 }

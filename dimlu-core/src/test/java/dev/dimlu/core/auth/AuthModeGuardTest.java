@@ -6,12 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
-import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.bind.BindException;
-
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 
 import dev.dimlu.core.common.config.AuthModeGuard;
 import dev.dimlu.core.common.config.DimluProperties;
@@ -75,36 +70,14 @@ class AuthModeGuardTest {
                 .hasMessageContaining("dimlu.auth.mode");
     }
 
-    // ---- env 模式：tenant/user 必填（P1 AC-17 语义由守卫承接）；JWT 密钥忽略 ----
+    // ---- P5 env 退役：mode=env 启动失败（P5-SPEC-ENV-RETIREMENT）----
 
     @Test
-    void envModeRequiresTenantAndUser() {
-        assertThatThrownBy(() -> new AuthModeGuard(props("env", null, null, null)))
+    void retiredEnvModeFailsFast() {
+        assertThatThrownBy(() -> new AuthModeGuard(props("env", TENANT, USER, null)))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("DIMLU_P1_TENANT_ID");
-        assertThatThrownBy(() -> new AuthModeGuard(props("env", TENANT, null, null)))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("DIMLU_P1_USER_ID");
-    }
-
-    @Test
-    void envModeSucceedsAndEmitsDeprecationWarning() {
-        Logger logger = (Logger) LoggerFactory.getLogger(AuthModeGuard.class);
-        ListAppender<ILoggingEvent> appender = new ListAppender<>();
-        appender.start();
-        logger.addAppender(appender);
-        try {
-            AuthModeGuard guard = new AuthModeGuard(props("env", TENANT, USER, null));
-            assertThat(guard.mode()).isEqualTo(AuthModeGuard.Mode.ENV);
-            assertThat(guard.jwtSecret()).isNull();  // env 模式 JWT 密钥诚实不可用
-            // AC-JWT-22：弃用告警指名 env 模式与 P3 退役计划，且为 WARN 级不影响启动
-            assertThat(appender.list.stream()
-                    .anyMatch(e -> e.getLevel().toString().equals("WARN")
-                            && e.getFormattedMessage().contains("dimlu.auth.mode=env")
-                            && e.getFormattedMessage().contains("P3"))).isTrue();
-        } finally {
-            logger.detachAndStopAllAppenders();
-        }
+                .hasMessageContaining("dimlu.auth.mode")
+                .hasMessageContaining("env 模式已退役");
     }
 
     @Test

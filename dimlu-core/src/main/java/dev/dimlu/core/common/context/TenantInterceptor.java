@@ -28,7 +28,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * 认证拦截器（P2-SPEC-JWT §7.1 只换注入来源；P4-SPEC §4.3 升级三态分派，契约 C3）：
- * mode=env -> P1 现行为逐字节不变（env 注入）；携带 X-Api-Key 一律 401 api_key_not_allowed（§5.4 开放面关闭）。
+ * P5 env 退役：所有 /api/** 强制 Bearer；携带 X-Api-Key 走 key 态分派（§5.4 开放面）。
  * mode=jwt -> Bearer 与 X-Api-Key 同现 400 VALIDATION_FAILED；仅 X-Api-Key 走 key 态
  * （sha256 查表 -> 活跃 -> TenantContext.setForApiKey(tid, keyId, requestId)，AC-OA-05）；
  * 仅 Bearer 验证 JWT 后 TenantContext.set(tid, sub, requestId)，tid/sub 只信 JWT claims（AC-JWT-09）。
@@ -82,17 +82,7 @@ public class TenantInterceptor implements HandlerInterceptor {
         String apiKeyHeader = request.getHeader(API_KEY_HEADER);
         boolean apiKeyPresent = apiKeyHeader != null && !apiKeyHeader.isBlank();
 
-        if (authModeGuard.mode() == AuthModeGuard.Mode.ENV) {
-            // env 模式（AC-JWT-16 + P4 §5.4）：无 key 时与 P1 逐字节一致；携带 key 一律 401
-            // （开放面仅在 jwt 模式可用；同现 Bearer 也拒绝——key 存在即关闭开放面，AC-OA-06）。
-            if (apiKeyPresent) {
-                writeUnauthenticated(response, UnauthenticatedReason.API_KEY_NOT_ALLOWED,
-                        "API Key 在当前认证模式下不可用", requestId);
-                return false;
-            }
-            TenantContext.set(props.getTenantId(), props.getUserId(), requestId);
-            return true;
-        }
+        // P5-SPEC-ENV-RETIREMENT：env 注入分支已删除，所有 /api/**（除 auth/internal/hooks）强制 Bearer。
         String uri = request.getRequestURI();
         if (uri.startsWith(AUTH_PATH_PREFIX) || uri.startsWith(INTERNAL_PATH_PREFIX)
                 || uri.startsWith(HOOKS_PATH_PREFIX)) {

@@ -177,8 +177,7 @@ docker compose ps             # 6 服务全部 healthy
 | DIMLU_REDIS_PASSWORD | compose 侧 `--requirepass` + healthcheck AUTH；应用侧 URL 写 `redis://:<pw>@redis:6379` |
 | DIMLU_RUSTFS_ACCESS_KEY/SECRET_KEY | 新凭据对存量卷实测生效（RustFS 根凭据启动时轮换，无需重建卷）；bucket 复用 `dimlu` |
 | DIMLU_P1_SIGNING_ACTIVE_KID/SECRET | kid=`local-k1`（格式 ^[a-z0-9][a-z0-9_-]{0,31}$）；secret ≥32B CSPRNG |
-| DIMLU_P1_TENANT_ID / DIMLU_P1_USER_ID | 全新 UUID；开发期旧数据（旧租户 4 个 app）按孤儿数据保留，不影响运行 |
-| DIMLU_P2_JWT_SECRET | ≥32B CSPRNG，env 模式忽略但先行就位，切 jwt 零新增动作 |
+| DIMLU_P2_JWT_SECRET | ≥32B CSPRNG（jwt 模式必填，P5 env 退役后唯一模式） |
 | DIMLU_P3_COMPILE_MODE / COMPILER_URL | structural（默认）/ `http://dimlu-compiler:9100`（structural 模式允许配置不启用） |
 
 ### 10.4 实测踩坑（每条都已复现并验证处置）
@@ -264,7 +263,7 @@ schtasks /Run /TN "Dimlu Scheduled Backup"                  # 手动触发一轮
 
 **坑（本轮新登记）**：Git Bash 的 MSYS 会改写 `docker run -v` 的 `/src` 挂载参数为本地 Windows 路径 → 脚本内以 `MSYS_NO_PATHCONV=1` 前缀修复；部分 Windows 环境继承超大 env 时 xargs exec 失败 → 脚本改用 `while read` 循环。备份产物/日志已加入 `.gitignore`（`outputs/backup/`、`outputs/backup-log/`），凭据与数据零泄漏。
 
-### 12.2 JWT 模式切换实录（env → jwt，P2-SPEC §10.2 操作清单执行）
+### 12.2 JWT 模式落地实录（P2-SPEC §10.2 操作清单执行；P5 env 退役后为唯一模式）
 
 | 步骤 | 动作 | 结果 |
 |---|---|---|
@@ -277,7 +276,7 @@ schtasks /Run /TN "Dimlu Scheduled Backup"                  # 手动触发一轮
 
 **登录凭据交接**：username=`dimlu-admin`；初始密码经主理人私信通道交付（明文密码不入 git、不入日志、不入文档；重置走运维流程 = 重新生成 hash 后 UPDATE users）。
 
-**回滚路径（切回 env）**：`.env` 恢复 `DIMLU_P1_TENANT_ID`/`DIMLU_P1_USER_ID` 两行（值见 `.env` 内注释）+ `DIMLU_AUTH_MODE=env` → `docker compose up -d dimlu-core`。jwt 数据（users/refresh_tokens 两表）为纯新增 Expand，回滚后留存无害；存量 draft/release 归属因 UUID 对齐在两种模式下均连续。
+**P5 env 退役（不再有认证模式回滚）**：`auth.mode` 仅接受 jwt，`DIMLU_P1_TENANT_ID`/`USER_ID` 注入项已删除（见 P5-SPEC-ENV-RETIREMENT）。上表步骤 2 的「env 回滚值留注释 / 可选透传」为 P2 历史实况，现已失效——`.env` 不得再定义 tenant/user 两行，`DIMLU_AUTH_MODE` 仅 jwt（env 启动失败）。部署回滚只能回退镜像版本，不存在「切回 env」路径。
 
 ### 12.3 六服务 restart 策略（原 §10 未尽事项 2 闭环）
 
@@ -386,5 +385,5 @@ python3 outputs/deploy-c2-smoke/deploy_c2_smoke.py platform   # #22–27、越�
 | 启动即退出，日志含 `DIMLU_C2_DATA_MODE` | DataModeGuard 拒绝非法取值（E18 按设计工作） | 把 `.env` 改为 `demo` 或 `platform` 后重启，不要删守卫或用默认值掩盖 |
 | #27 返回 422 `query.ssrf` | 目标 host 不在 allowlist（空 = 全拒，SSRF 防护生效） | 在 `.env` 显式列 host → 重启 core；不要为图方便放开通配 |
 | #27 返回 503 / 422 `connection.missing` | 连接声明的 `credential_env` 指向的变量未注入容器 | 按变量名补 env 并重启；值不写进 schema/bundle/日志 |
-| 数据 API 全部 404 | `auth.mode=env` 或调用方用 `X-Api-Key`（数据面不进 C7 开放面） | 用 jwt 用户态 Bearer；确认 `DIMLU_AUTH_MODE=jwt` |
+| 数据 API 全部 404 | 调用方用 `X-Api-Key`（数据面不进 C7 开放面） | 用 jwt 用户态 Bearer；env 模式已退役（P5），不存在模式切换 |
 | 切模式后前端正常但数据 API 行为不符 | active release 未含数据声明 / 用了草稿态模型 | 按 P4 §6 发布含声明的新 release 并移动 pointer；草稿态不接收写入 |

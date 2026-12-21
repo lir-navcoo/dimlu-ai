@@ -52,7 +52,6 @@ class FlowWebhookApiTest {
     private FlowWebhookService service;
     private FlowTriggerService triggers;
     private MockMvc manage;
-    private MockMvc envManage;
     private MockMvc ingress;
 
     @BeforeEach
@@ -75,9 +74,6 @@ class FlowWebhookApiTest {
         manage = MockMvcBuilders.standaloneSetup(
                         new FlowWebhookController(service, jwtGuard(), Fakes.envRoleAuthorizer()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
-        envManage = MockMvcBuilders.standaloneSetup(
-                        new FlowWebhookController(service, envGuard(), Fakes.envRoleAuthorizer()))
-                .setControllerAdvice(new GlobalExceptionHandler()).build();
         ingress = MockMvcBuilders.standaloneSetup(
                         new FlowWebhookIngressController(service, triggers, limiter, jwtGuard()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
@@ -91,13 +87,6 @@ class FlowWebhookApiTest {
         return new AuthModeGuard(props);
     }
 
-    private static AuthModeGuard envGuard() {
-        DimluProperties props = new DimluProperties();
-        props.setTenantId(TENANT);
-        props.setUserId(USER);
-        props.getAuth().setMode("env");
-        return new AuthModeGuard(props);
-    }
 
     @SuppressWarnings("unchecked")
     private static StringRedisTemplate allowedRedis() {
@@ -170,10 +159,4 @@ class FlowWebhookApiTest {
                 .andExpect(status().isNotFound());
     }
 
-    @Test
-    void envModeBlocksManagementWith404() throws Exception {
-        create();
-        envManage.perform(get("/api/v1/apps/{app}/flow-webhooks", APP))
-                .andExpect(status().isNotFound());
-    }
 }

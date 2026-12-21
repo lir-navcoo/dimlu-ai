@@ -36,14 +36,11 @@ public final class Fakes {
 
     // ---- RBAC 装配助剂（P4-SPEC-RBAC §5 测试面） ----
 
-    /** env 模式 RoleAuthorizer（直通）：standalone 控制器测试的行为与批次 4 逐字节一致。 */
+    /** 直通 RoleAuthorizer（P5 env 退役后）：用 mock 保持 require() no-op，供 standalone 控制器测试
+     *  聚焦端点行为（不测 RBAC 矩阵——那由 RoleAuthorizerMatrixTest 独立覆盖）。方法名保留以兼容调用点。 */
     public static dev.dimlu.core.common.rbac.RoleAuthorizer envRoleAuthorizer() {
-        dev.dimlu.core.common.config.DimluProperties props = new dev.dimlu.core.common.config.DimluProperties();
-        props.setTenantId(UUID.randomUUID());
-        props.setUserId(UUID.randomUUID());
-        props.getAuth().setMode("env");
-        return new dev.dimlu.core.common.rbac.RoleAuthorizer(
-                new dev.dimlu.core.common.config.AuthModeGuard(props), noMemberships());
+        // Mockito mock 的 void 方法（require 两个重载）默认 no-op = 直通。
+        return org.mockito.Mockito.mock(dev.dimlu.core.common.rbac.RoleAuthorizer.class);
     }
 
     /** jwt 模式 RoleAuthorizer：membership 点查走注入的 reader（RBAC 矩阵/单调取大测试用）。 */

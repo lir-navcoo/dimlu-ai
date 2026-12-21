@@ -164,9 +164,9 @@ public class DataRowController {
         }
     }
 
-    /** env 模式数据面不可用（P4-SPEC-DATA §4.1，与 C7 同源纪律）；不指名端点存在性。 */
+    /** P5 env 退役：env 模式门已删除；数据面鉴权由 TenantInterceptor + RoleAuthorizer 统一承担。 */
     private void guard() {
-        if (authModeGuard.mode() == AuthModeGuard.Mode.ENV) throw BusinessException.notFound();
+        // no-op（保留方法签名，调用点不变；env 模式已不存在）
     }
 
     private static Map<String, Object> view(RowView row) {

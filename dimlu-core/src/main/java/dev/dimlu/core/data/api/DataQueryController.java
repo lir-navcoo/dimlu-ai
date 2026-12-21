@@ -40,7 +40,7 @@ public class DataQueryController {
 
     @PostMapping("/query")
     public ApiResponse<Object> query(@PathVariable UUID appId, @RequestBody QueryRequest req) {
-        if (authModeGuard.mode() == AuthModeGuard.Mode.ENV) throw BusinessException.notFound();
+        // P5 env 退役：env 404 门已删除；数据面鉴权由 TenantInterceptor + RoleAuthorizer 统一承担。
         authorizer.require(RoleAuthorizer.PermissionPoint.DATA_READ, appId);
         var result = service.query(appId, req.transportId(), req.input());
         Map<String, Object> data = new java.util.LinkedHashMap<>();

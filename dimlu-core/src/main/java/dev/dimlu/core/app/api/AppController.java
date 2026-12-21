@@ -1,5 +1,5 @@
 package dev.dimlu.core.app.api;
-// SECURITY-WAIVER E08: 认证由认证拦截器承担（dimlu.auth.mode=jwt 下 Bearer 强制，P2-SPEC-JWT §4.3）；mode=env 沿用 P1 §1.3 显式风险；租户隔离由 TenantLineInnerInterceptor 按 tenant_id 过滤（E09）。
+// SECURITY-WAIVER E08: 认证由认证拦截器承担（dimlu.auth.mode=jwt 下 Bearer 强制，P2-SPEC-JWT §4.3）（env 模式已退役）；租户隔离由 TenantLineInnerInterceptor 按 tenant_id 过滤（E09）。
 // E04-WAIVER: 本文件为路由装配层，自身不开事务；全部写路径的事务边界在 AppService（@Transactional rename/delete，E04 app+pointer 同事务），分层单向依赖见 ADR-0002。
 
 import java.util.Map;

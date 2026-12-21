@@ -66,7 +66,6 @@ class ConnectionEndpointApiTest {
     private static final String MASTER_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
 
     private MockMvc mvc;
-    private MockMvc envMvc;
     private UUID editorId;
     private UUID viewerId;
     private final Map<UUID, DataConnectionDo> rows = new ConcurrentHashMap<>();
@@ -139,9 +138,6 @@ class ConnectionEndpointApiTest {
                 Fakes.jwtRoleAuthorizer(Fakes.noMemberships()));
         mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
-        envMvc = MockMvcBuilders.standaloneSetup(new ConnectionController(service, tester,
-                envGuard(), Fakes.envRoleAuthorizer()))
-                .setControllerAdvice(new GlobalExceptionHandler()).build();
 
         editorId = UUID.randomUUID();
         viewerId = UUID.randomUUID();
@@ -158,13 +154,6 @@ class ConnectionEndpointApiTest {
         return new AuthModeGuard(props);
     }
 
-    private static AuthModeGuard envGuard() {
-        DimluProperties props = new DimluProperties();
-        props.setTenantId(TENANT);
-        props.setUserId(ADMIN);
-        props.getAuth().setMode("env");
-        return new AuthModeGuard(props);
-    }
 
     private static DataModeGuard dataGuard(String allowlist) {
         DimluProperties props = new DimluProperties();
@@ -435,20 +424,6 @@ class ConnectionEndpointApiTest {
     void testUnknownConnectionIs404() throws Exception {
         context(ADMIN, "admin");
         mvc.perform(post("/api/v1/apps/{appId}/connections/{id}/test", APP, UUID.randomUUID()))
-                .andExpect(status().isNotFound());
-    }
-
-    // ---- AC-INT-13：env 模式 404 ----
-
-    @Test
-    void envModeConnectionEndpointsAreHidden() throws Exception {
-        context(ADMIN, "admin");
-        mvc.perform(get("/api/v1/apps/{appId}/connections", APP)).andExpect(status().isOk()); // jwt 态正常
-        envMvc.perform(get("/api/v1/apps/{appId}/connections", APP)).andExpect(status().isNotFound());
-        envMvc.perform(post("/api/v1/apps/{appId}/connections", APP)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(Map.of("name", "x", "kind", "http",
-                                "endpoint", "http://e.invalid", "credentialEnv", "DIMLU_C2_X"))))
                 .andExpect(status().isNotFound());
     }
 

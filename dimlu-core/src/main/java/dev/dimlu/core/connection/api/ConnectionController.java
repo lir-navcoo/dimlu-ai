@@ -129,8 +129,8 @@ public class ConnectionController {
         return ApiResponse.ok(data);
     }
 
-    /** env 模式 404（连接管理是人的配置面，对齐 #27/#35–37 env 弃用态纪律；直通语义不变）。 */
+    /** P5 env 退役：env 模式门已删除；鉴权由 TenantInterceptor + RoleAuthorizer 统一承担。 */
     private void envModeForbidden() {
-        if (authModeGuard.mode() == AuthModeGuard.Mode.ENV) throw BusinessException.notFound();
+        // no-op（保留方法签名，调用点不变；env 模式已不存在）
     }
 }

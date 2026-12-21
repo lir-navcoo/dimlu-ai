@@ -21,10 +21,10 @@ import dev.dimlu.core.release.port.ReleaseRepository;
 /**
  * 启动覆盖检查（§6.4.3 / AC-30）：非删除 release 的 kid 必须落在 active ∪ accepted，
  * 缺失即终止启动并列出缺失 kid（不列 secret）。测试 profile 可关闭，逻辑本身由单元测试覆盖。
- * 租户来源（P2-SPEC-JWT §7.5 / AC-JWT-24）：mode=env 沿用 env 注入值（行为逐字节不变）；
- * mode=jwt 从 users 表解析 distinct tenant 逐租户迭代（users 不在 TENANT_TABLES，无上下文可直查），
- * users 无 active 行即启动失败指名（无种子用户 = 无人可登录的坏部署）；
- * Runner 无 afterCompletion 兜底，临时上下文必须 finally 清理、异常路径不残留 ThreadLocal。
+ * 租户来源（P2-SPEC-JWT §7.5 / AC-JWT-24；P5 env 退役后唯一路径）：从 users 表解析 distinct tenant
+ * 逐租户迭代（users 不在 TENANT_TABLES，无上下文可直查），users 无 active 行即启动失败指名
+ * （无种子用户 = 无人可登录的坏部署）；Runner 无 afterCompletion 兜底，
+ * 临时上下文必须 finally 清理、异常路径不残留 ThreadLocal。
  */
 @Component
 public class SigningKeyCoverageProbe implements ApplicationRunner {
@@ -50,18 +50,8 @@ public class SigningKeyCoverageProbe implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         if (!props.isSigningCoverageCheckOnStartup()) return;
-        if (authModeGuard.mode() == AuthModeGuard.Mode.JWT) {
-            runPerTenant();
-            return;
-        }
-        // env 模式：与 P1 逐字节一致——启动线程没有请求上下文；TenantLineInterceptor 强制要求 tenant_id，
-        // 用 env 注入的 tenant 显式建立上下文，查询结束后无条件清理（不留脏 ThreadLocal）。
-        TenantContext.set(props.getTenantId(), props.getUserId(), PROBE_REQUEST_ID);
-        try {
-            keyRing.assertCoverage(releases.findDistinctKeyIds());
-        } finally {
-            TenantContext.clear();
-        }
+        // P5 env 退役：env 注入分支已删除，恒从 users 表逐租户迭代。
+        runPerTenant();
     }
 
     /** jwt 模式（§7.5）：users 表解析租户、逐租户独立覆盖检查，任一 (tenant, kid) 缺失即失败并列出该对。 */

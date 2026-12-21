@@ -27,7 +27,7 @@ import dev.dimlu.core.release.port.ReleaseRepository;
 /**
  * 启动覆盖检查双模式（P2-SPEC-JWT §7.5 / AC-JWT-24）：
  * jwt 模式按 users 表 distinct tenant 逐租户迭代、空表 fail-fast 指名、临时上下文 finally 清理；
- * env 模式行为与 P1 逐字节一致。
+ * P5 env 退役后唯一路径 = jwt 逐租户迭代。
  * 注：测试 profile 的 application-test.yml 关闭了 coverage check——本单测直接构造探针，
  * 开启语义由构造参数显式开启（架构师 advisory：补 coverage check 开启下的探针单测）。
  */
@@ -86,13 +86,6 @@ class SigningKeyCoverageProbeTest {
         return p;
     }
 
-    private static DimluProperties envProps() {
-        DimluProperties p = baseProps();
-        p.setTenantId(TENANT_A);
-        p.setUserId(USER_A);
-        p.getAuth().setMode("env");
-        return p;
-    }
 
     private static SigningKeyCoverageProbe probe(DimluProperties props, List<String> keyIds,
                                                  List<ActiveTenantUser> users) {
@@ -165,24 +158,7 @@ class SigningKeyCoverageProbeTest {
         assertThat(TenantContext.tenantIdOrNull()).isNull();
     }
 
-    // ---- env 模式逐字节不变（§7.5）：行为与 P1 一致，无租户包装语义 ----
 
-    @Test
-    void envModeBehaviorUnchangedPassAndClear() {
-        SigningKeyCoverageProbe probe = probe(envProps(), List.of(ACTIVE_KID), List.of());
-        assertThatCode(() -> probe.run(null)).doesNotThrowAnyException();
-        assertThat(TenantContext.tenantIdOrNull()).isNull();
-    }
-
-    @Test
-    void envModeMissingKidFailsWithUnwrappedMessage() {
-        SigningKeyCoverageProbe probe = probe(envProps(), List.of("stale-kid"), List.of());
-        assertThatThrownBy(() -> probe.run(null))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("stale-kid")
-                .hasMessageNotContaining("tenant=");  // env 模式不加租户前缀（P1 原语义）
-        assertThat(TenantContext.tenantIdOrNull()).isNull();
-    }
 
     // ---- 类型引用锚定：RefreshToken/ActiveTenantUser 域模型一致性（防误删） ----
 

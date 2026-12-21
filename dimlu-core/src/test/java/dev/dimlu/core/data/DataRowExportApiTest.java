@@ -52,7 +52,6 @@ class DataRowExportApiTest {
     private DataFakes.FakeRows rows;
     private MockMvc mvc;
     private MockMvc viewerMvc;
-    private MockMvc envMvc;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -71,9 +70,6 @@ class DataRowExportApiTest {
         viewerMvc = MockMvcBuilders.standaloneSetup(
                         new DataRowController(service, exportService, jwtGuard(), Fakes.jwtRoleAuthorizer(Fakes.noMemberships())))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
-        envMvc = MockMvcBuilders.standaloneSetup(
-                        new DataRowController(service, exportService, envGuard(), Fakes.envRoleAuthorizer()))
-                .setControllerAdvice(new GlobalExceptionHandler()).build();
         TenantContext.set(TENANT, USER, "req-export");
     }
 
@@ -89,13 +85,6 @@ class DataRowExportApiTest {
         return new AuthModeGuard(props);
     }
 
-    private static AuthModeGuard envGuard() {
-        DimluProperties props = new DimluProperties();
-        props.setTenantId(TENANT);
-        props.setUserId(USER);
-        props.getAuth().setMode("env");
-        return new AuthModeGuard(props);
-    }
 
     private static JsonNode document() throws Exception {
         return MAPPER.readTree("""
@@ -237,9 +226,6 @@ class DataRowExportApiTest {
         mvc.perform(get("/api/v1/apps/{app}/data/{model}/export", APP, "orders")
                         .param("filter", "ghost:eq:x"))
                 .andExpect(status().isBadRequest());
-        envMvc.perform(get("/api/v1/apps/{app}/data/{model}/export", APP, "orders"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
     }
 
     /** #43 导出 sort 继承数值序（活规格澄清自动继承）：amount:desc 数值序 + null 沉底。 */

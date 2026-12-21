@@ -48,21 +48,16 @@ public final class JwtCodec {
     public record VerifiedClaims(UUID sub, UUID tid, String role) {}
 
     public JwtCodec(AuthModeGuard guard) {
+        // P5-SPEC-ENV-RETIREMENT：env 模式已退役，AuthModeGuard 启动时强制密钥存在且 ≥32B，恒可用。
         String secret = guard.jwtSecret();
-        if (guard.mode() == AuthModeGuard.Mode.JWT && secret != null) {
-            byte[] material = secret.getBytes(StandardCharsets.UTF_8);
-            try {
-                this.signer = new MACSigner(material);
-                this.verifier = new MACVerifier(material);
-                this.available = true;
-            } catch (JOSEException e) {
-                // 密钥强度已由 AuthModeGuard 保证（≥32B）；此分支为防御性 fail-fast
-                throw new IllegalStateException("DIMLU_P2_JWT_SECRET 无法构造 HS256 编解码器", e);
-            }
-        } else {
-            this.signer = null;
-            this.verifier = null;
-            this.available = false;
+        byte[] material = secret.getBytes(StandardCharsets.UTF_8);
+        try {
+            this.signer = new MACSigner(material);
+            this.verifier = new MACVerifier(material);
+            this.available = true;
+        } catch (JOSEException e) {
+            // 密钥强度已由 AuthModeGuard 保证（≥32B）；此分支为防御性 fail-fast
+            throw new IllegalStateException("DIMLU_P2_JWT_SECRET 无法构造 HS256 编解码器", e);
         }
     }
 
@@ -136,11 +131,11 @@ public final class JwtCodec {
         return new VerifiedClaims(sub, tid, role);
     }
 
-    /** env 模式（无 JWT 密钥）登录/刷新不可签发：诚实返回 500 而非伪造凭证。 */
+    /** 防御性兜底：密钥由 AuthModeGuard 启动时强制（恒可用）；走到这里即装配异常，诚实返回 500 不伪造凭证。 */
     private void requireAvailable() {
         if (!available) {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR,
-                    "JWT secret not configured (dimlu.auth.mode=env)", Map.of());
+                    "JWT codec not available (startup assembly anomaly)", Map.of());
         }
     }
 

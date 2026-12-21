@@ -98,7 +98,8 @@ public class FlowWebhookController {
         return ApiResponse.ok(Map.of("id", hooks.delete(appId, hookId).toString()));
     }
 
+    /** P5 env 退役：env 模式门已删除；管理面鉴权由 TenantInterceptor + RoleAuthorizer 统一承担。 */
     private void guard() {
-        if (authModeGuard.mode() == AuthModeGuard.Mode.ENV) throw BusinessException.notFound();
+        // no-op（保留方法签名，调用点不变；env 模式已不存在）
     }
 }

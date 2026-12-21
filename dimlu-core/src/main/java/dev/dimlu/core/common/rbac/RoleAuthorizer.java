@@ -1,6 +1,6 @@
 package dev.dimlu.core.common.rbac;
 // SECURITY-WAIVER E08: 认证由认证拦截器承担（P2-SPEC-JWT §9）；授权由本类承担（P4-SPEC-RBAC §4.3）；
-// mode=env 沿用 P1 §1.3 显式风险。本文件是全项目唯一角色判定与权限矩阵权威（§5.3 机械核查白名单）。
+// env 模式已退役。本文件是全项目唯一角色判定与权限矩阵权威（§5.3 机械核查白名单）。
 
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -172,11 +172,8 @@ public class RoleAuthorizer {
         }
     }
 
-    /** 非用户态直通判定（§5.1：env 直通、key 态收敛在本类内部）。true = 需强制矩阵。 */
+    /** 非用户态直通判定（§5.1；P5 移除 env 直通后仅 key 态收敛在本类内部）。true = 需强制矩阵。 */
     private boolean mustEnforce() {
-        if (authModeGuard.mode() == AuthModeGuard.Mode.ENV) {
-            return false; // env 直通：不读 claim、不查 membership（AC-RBAC-11）
-        }
         return !TenantContext.isApiKeyState(); // key 态：授权边界 = C7 开放面圈定（AC-RBAC-12）
     }
 

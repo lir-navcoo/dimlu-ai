@@ -28,8 +28,7 @@ import dev.dimlu.core.common.context.TenantInterceptor;
 /**
  * 三态分派（P4-SPEC §4.3 契约 C3 / AC-OA-05/06）：
  * jwt 模式 key 态注入 (tid, keyId, "ak:&lt;keyId&gt;"）；invalid/revoked 统一文案；
- * Bearer 与 X-Api-Key 同现 400；env 模式带 key 一律 401 api_key_not_allowed（开放面关闭）；
- * env 模式无 key 行为逐字节不变（P1 现状）。
+ * Bearer 与 X-Api-Key 同现 400（env 模式已退役，其 key 关闭/无 key 直通用例随 P5 删除）。
  */
 class ApiKeyThreeStateDispatchTest {
 
@@ -39,7 +38,6 @@ class ApiKeyThreeStateDispatchTest {
 
     private FakeApiKeyRepository repository;
     private TenantInterceptor jwtInterceptor;
-    private TenantInterceptor envInterceptor;
     private String validKey;
 
     @BeforeEach
@@ -54,13 +52,6 @@ class ApiKeyThreeStateDispatchTest {
         jwtInterceptor = new TenantInterceptor(jwtProps, jwtGuard, new JwtCodec(jwtGuard),
                 new ObjectMapper(), authenticator);
 
-        DimluProperties envProps = new DimluProperties();
-        envProps.setTenantId(TENANT);
-        envProps.setUserId(USER);
-        envProps.getAuth().setMode("env");
-        AuthModeGuard envGuard = new AuthModeGuard(envProps);
-        envInterceptor = new TenantInterceptor(envProps, envGuard, new JwtCodec(envGuard),
-                new ObjectMapper(), authenticator);
 
         // 活跃 key 与已吊销 key（key 形态 dimlu_ak_ + 43 base64url 字符）
         validKey = seedKey("active-key", null);
@@ -150,29 +141,7 @@ class ApiKeyThreeStateDispatchTest {
         assertThat(TenantContext.subjectOrNull()).isNull();
     }
 
-    @Test
-    void envModeWithApiKeyReturns401NotAllowedEvenWithBearer() throws IOException {
-        // AC-OA-06：env 模式开放面关闭；同现 Bearer 也拒绝（key 存在即 401，实现注记 N-3）
-        String bearer = "Bearer " + new JwtCodec(guardForJwt()).issue(USER, TENANT, "admin", Instant.now());
-        MockHttpServletResponse alone = dispatch(envInterceptor, "GET", "/api/v1/apps", validKey, null);
-        MockHttpServletResponse withBearer = dispatch(envInterceptor, "GET", "/api/v1/apps",
-                validKey, bearer);
-        for (MockHttpServletResponse response : new MockHttpServletResponse[] {alone, withBearer}) {
-            assertThat(response.getStatus()).isEqualTo(401);
-            assertThat(response.getContentAsString(StandardCharsets.UTF_8))
-                    .contains(UnauthenticatedReason.API_KEY_NOT_ALLOWED.wireValue());
-        }
-    }
 
-    @Test
-    void envModeWithoutKeyKeepsP1BehaviorByteIdentical() throws IOException {
-        MockHttpServletResponse response = dispatch(envInterceptor, "GET", "/api/v1/apps", null,
-                "Bearer garbage-token");
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(TenantContext.tenantId()).isEqualTo(TENANT);
-        assertThat(TenantContext.userId()).isEqualTo(USER);
-        assertThat(TenantContext.isApiKeyState()).isFalse();
-    }
 
     private static AuthModeGuard guardForJwt() {
         DimluProperties props = new DimluProperties();

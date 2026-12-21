@@ -77,13 +77,6 @@ class FlowWebhookIngressApiTest {
         return new AuthModeGuard(props);
     }
 
-    private static AuthModeGuard envGuard() {
-        DimluProperties props = new DimluProperties();
-        props.setTenantId(TENANT);
-        props.setUserId(USER);
-        props.getAuth().setMode("env");
-        return new AuthModeGuard(props);
-    }
 
     @SuppressWarnings("unchecked")
     private static StringRedisTemplate redisWith(long firstHitCount) {
@@ -196,16 +189,4 @@ class FlowWebhookIngressApiTest {
                 .andExpect(status().is4xxClientError());
     }
 
-    @Test
-    void envModeBlocksIngressWith404() throws Exception {
-        Hook hook = create();
-        MockMvc envIngress = MockMvcBuilders.standaloneSetup(
-                        new FlowWebhookIngressController(service, triggers,
-                                new FlowRateLimiter(redisWith(1L)), envGuard()))
-                .setControllerAdvice(new GlobalExceptionHandler()).build();
-        envIngress.perform(post("/api/v1/hooks/{app}/{id}", APP, hook.id())
-                        .header("X-Hook-Secret", hook.secret())
-                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isNotFound());
-    }
 }
