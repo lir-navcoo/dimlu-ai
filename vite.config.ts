@@ -33,6 +33,12 @@ export default defineConfig({
         // 预算 ≤250KB(gz) 由 scripts/check-flow-editor-budget.mjs 在 build 链断言；
         // 不进运行时首屏 180KB(gz) 预算，工作台渲染链零感知。
         advancedChunks: {
+          // F-02 修复（全局评审）：不递归吸纳依赖，避免 main 已在用的共享模块
+          // （@base-ui/ajv/src/ui/CodeEditor/flow-types）被吸进 flow-editor chunk，
+          // 导致入口静态 import 该 chunk、懒加载失效。设 false 后 flow-editor 独立 chunk
+          // 从 175KB→46.6KB、首屏 572.9→494KB，两个入口块不再静态引用重 chunk。
+          // 独立预算门禁（check-flow-editor/admin-console-budget）仍守住；180KB 口径另行裁决。
+          includeDependenciesRecursively: false,
           groups: [
             {
               name: 'flow-editor',
