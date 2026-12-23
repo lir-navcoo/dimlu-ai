@@ -57,9 +57,12 @@ export default function FlowEditorDialog({
   const [limitMessage, setLimitMessage] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   // 校验上下文来自当前草稿（dimlu:dataModels / dimlu:connections 声明），随文档刷新。
+  // F-06：依赖快照对象本身（publish 每次生成新的冻结 snapshot），而非 [document, payload]——
+  // 文档对象不变而外部声明变化时也能重算，避免共编/声明更新后基于旧上下文校验。
+  const snapshot = document.getSnapshot();
   const validateContext = useMemo(
-    () => flowValidateContext(document.getSnapshot().plan.schema as unknown as Record<string, unknown>),
-    [document, payload],
+    () => flowValidateContext(snapshot.plan.schema as unknown as Record<string, unknown>),
+    [snapshot],
   );
   const issues = useMemo(
     () => annotateIssues(payload, validateForSave(payload, validateContext)),

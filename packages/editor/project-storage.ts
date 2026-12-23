@@ -7,6 +7,10 @@ export {
   asDraftConflict,
   type ConflictChoice,
   type DraftConflictState,
+  type DraftImportInput,
+  type DraftImportOutcome,
+  type DraftRemoteDocument,
+  type DraftRemoteSave,
   type DraftRemoteStore,
   type RemoteDraftState,
 } from './draft-remote';

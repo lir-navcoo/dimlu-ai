@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { firstLoadGraph } from '../scripts/lib/first-load-graph.mjs';
 
 /**
  * C6 chunk 预算登记（P4-SPEC-CONSOLE §7.2 / AC-CN-02）：
@@ -26,5 +27,17 @@ describe('admin-console chunk 预算门禁登记', () => {
     const script = readFileSync(path.join(repoRoot, 'scripts/check-admin-console-budget.mjs'), 'utf8');
     expect(script).toContain('250 * 1024');
     expect(script).toContain('process.exit(1)');
+  });
+
+  it('F-10：真实产物入口依赖图不含 admin-console chunk（懒加载真生效，非仅配置字符串）', () => {
+    const distDir = path.join(repoRoot, 'dist');
+    if (!existsSync(path.join(distDir, 'index.html'))) {
+      console.warn('[admin-console split] dist 不存在，跳过产物依赖图断言（npm run build 后有效）');
+      return;
+    }
+    const graph = firstLoadGraph(distDir);
+    const isConsoleChunk = (asset: string) => /(^|\/)admin-console-.*\.js$/.test(asset);
+    expect(graph.assets.filter(isConsoleChunk)).toEqual([]);
+    expect(graph.entryPreloads.filter(isConsoleChunk)).toEqual([]);
   });
 });

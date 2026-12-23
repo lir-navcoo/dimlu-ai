@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -839,7 +840,8 @@ function Workbench({
     if (open) setNativeHostCommit(opening);
     else settleLogHost(opening, false);
   };
-  const retireLogPresentation = (clearOpening = false) => {
+  // F-06：ref 与 setState 均稳定，useCallback 锁定空依赖，供 navigatePanel 稳定引用。
+  const retireLogPresentation = useCallback((clearOpening = false) => {
     if (logOwner.current) logOwner.current.active = false;
     if (logHostAttempt.current) logHostAttempt.current.active = false;
     logHostAttempt.current = null;
@@ -847,8 +849,9 @@ function Workbench({
     logOwner.current = null;
     setLogPresentation(null);
     if (clearOpening) setLeftLogOpening(null);
-  };
-  const navigatePanel = (panelId: string) => {
+  }, []);
+  // F-06：补全 navigatePanel 的闭包依赖，避免自定义导航事件读到旧 document/route 上下文。
+  const navigatePanel = useCallback((panelId: string) => {
     if (panelId === 'logic') {
       // 页面逻辑已迁入右侧「页面设置」：取消选中组件并展开右侧面板。
       retireLogPresentation(true);
@@ -872,7 +875,7 @@ function Workbench({
     if (panel.id === 'code')
       setLayout((current) => (current.leftWidth < 380 ? { ...current, leftWidth: 420 } : current));
     writeEditorRoute(pageId, panelId as EditorPanelId);
-  };
+  }, [document, pageId, retireLogPresentation, session]);
   useEffect(() => {
     const onNavigate = (event: Event) => {
       const detail = (event as CustomEvent<string>).detail;
@@ -880,7 +883,7 @@ function Workbench({
     };
     window.addEventListener('dimlu:navigate-panel', onNavigate);
     return () => window.removeEventListener('dimlu:navigate-panel', onNavigate);
-  }, [pageId, session]);
+  }, [navigatePanel]);
   const navigatePage = (nextPageId: string) => {
     const current = document.getSnapshot();
     if (!current.plan.pages.has(nextPageId)) return;

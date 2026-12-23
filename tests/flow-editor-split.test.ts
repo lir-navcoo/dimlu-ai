@@ -2,6 +2,7 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { firstLoadGraph } from '../scripts/lib/first-load-graph.mjs';
 
 /**
  * AC-OR-22 代码分割接线锁定：
@@ -58,5 +59,17 @@ describe('图编辑器代码分割与预算接线（AC-OR-22）', () => {
       0,
     );
     expect(total).toBeLessThanOrEqual(250 * 1024);
+  });
+
+  it('F-10：真实产物入口依赖图不含 flow-editor chunk（懒加载真生效，非仅配置字符串）', () => {
+    const distDir = path.join(repoRoot, 'dist');
+    if (!existsSync(path.join(distDir, 'index.html'))) {
+      console.warn('[flow-editor split] dist 不存在，跳过产物依赖图断言（npm run build 后有效）');
+      return;
+    }
+    const graph = firstLoadGraph(distDir);
+    const isFlowChunk = (asset: string) => /(^|\/)flow-editor-.*\.js$/.test(asset);
+    expect(graph.assets.filter(isFlowChunk)).toEqual([]);
+    expect(graph.entryPreloads.filter(isFlowChunk)).toEqual([]);
   });
 });

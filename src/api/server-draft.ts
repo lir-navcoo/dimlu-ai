@@ -1,4 +1,4 @@
-import type { DraftRemoteStore } from '../../packages/editor/draft-remote';
+import type { DraftRemoteStore } from '../../packages/editor/project-storage';
 import { createDraftRemote } from './draft-remote';
 import { createDraftApi } from './draft';
 import { ApiClient } from './client';

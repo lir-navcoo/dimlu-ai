@@ -11,7 +11,7 @@ import type {
   DraftRemoteDocument,
   DraftRemoteSave,
   DraftRemoteStore,
-} from '../../packages/editor/draft-remote';
+} from '../../packages/editor/project-storage';
 
 /**
  * canonical JSON（P1-SPEC §1.4/§6.4）：key 按 Unicode code point 升序、UTF-8、无空白、数字最短表示。

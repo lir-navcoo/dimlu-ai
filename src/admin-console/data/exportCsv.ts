@@ -5,8 +5,7 @@
  * 前端零转义（CSV 正确性服务端单一权威）；下载完成后核对
  * X-Dimlu-Export-Total 与实际 CSV 行数，不一致提示重试——把「流式无原子性」变成可检测。
  */
-import { getAccessToken } from '../../api/auth-token';
-import { ApiClientError } from '../../api/client';
+import { defaultApiClient, ApiClientError } from '../../api/client';
 import type { ApiErrorCode } from '../../api/client';
 import type { ExportOutcome } from '../types';
 import { exportDateStamp } from '../shared/format';
@@ -59,32 +58,6 @@ function envelopeNumber(data: unknown, key: string): number | null {
   return null;
 }
 
-async function failureFromResponse(response: Response): Promise<ExportFailure> {
-  let code: ApiErrorCode | 'INTERNAL_ERROR' = 'INTERNAL_ERROR';
-  let message = `导出失败（HTTP ${response.status}）`;
-  let limit: number | null = null;
-  let total: number | null = null;
-  let issues: ExportFailure['issues'] = [];
-  try {
-    const body = (await response.json()) as {
-      code?: unknown;
-      message?: unknown;
-      data?: unknown;
-    };
-    if (typeof body.code === 'string') code = body.code as ApiErrorCode;
-    if (typeof body.message === 'string') message = body.message;
-    if (!!body.data && typeof body.data === 'object') {
-      limit = envelopeNumber(body.data, 'limit');
-      total = envelopeNumber(body.data, 'total');
-      const rawIssues = (body.data as Record<string, unknown>)['issues'];
-      if (Array.isArray(rawIssues)) issues = rawIssues as ExportFailure['issues'];
-    }
-  } catch {
-    // 错误体非 JSON：保持 HTTP 状态文案
-  }
-  return { code, httpStatus: response.status, message, limit, total, issues };
-}
-
 /**
  * 执行导出下载。成功返回 {filename, declaredTotal, rowCount, verified}；
  * 失败抛 ExportError（code/limit/total 供 UI 分类文案：422 EXPORT_LIMIT_EXCEEDED、
@@ -99,20 +72,13 @@ export async function exportModelCsv(
   const query = new URLSearchParams();
   for (const filter of filters) query.append('filter', filter);
   if (sort) query.set('sort', sort);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), EXPORT_TIMEOUT_MS);
   try {
-    const headers: Record<string, string> = { 'X-Request-Id': requestId() };
-    const token = getAccessToken();
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-    const response = await fetch(
-      `/api/v1/apps/${encodeURIComponent(appId)}/data/${encodeURIComponent(modelId)}/export?${query.toString()}`,
-      { headers, signal: controller.signal },
+    // F-05：走统一 client 原始响应入口，复用 Bearer 注入 / 401 单飞刷新重放 /
+    // 403 统一兜底 / 超时与 requestId 契约（不再单飞裸 fetch）。
+    const response = await defaultApiClient.requestRaw(
+      `/apps/${encodeURIComponent(appId)}/data/${encodeURIComponent(modelId)}/export?${query.toString()}`,
+      { timeoutMs: EXPORT_TIMEOUT_MS, headers: { Accept: 'text/csv, */*' } },
     );
-    if (!response.ok) {
-      const failure = await failureFromResponse(response);
-      throw new ExportError(failure);
-    }
     const csv = await response.text();
     const declaredTotalHeader = response.headers?.get?.('X-Dimlu-Export-Total');
     const declaredTotal =
@@ -120,8 +86,9 @@ export async function exportModelCsv(
         ? Number(declaredTotalHeader)
         : null;
     const rowCount = countCsvRows(csv);
-    // AC-CN-07：行数与声明头一致才静默交付；不一致提示重试，不伪装成功。
-    const verified = declaredTotal === null ? true : declaredTotal === rowCount;
+    // AC-CN-07 + F-05：仅在声明头存在且与实际行数一致时才判定 verified；
+    // 头缺失/被代理剥离一律 fail-closed，不伪装成功。
+    const verified = declaredTotal !== null && declaredTotal === rowCount;
     const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
     const filename = filenameFromDisposition(
       response.headers?.get?.('Content-Disposition') ?? null,
@@ -141,15 +108,23 @@ export async function exportModelCsv(
     return { filename, declaredTotal, rowCount, verified };
   } catch (error) {
     if (error instanceof ExportError) throw error;
-    if (error instanceof DOMException && error.name === 'AbortError')
+    if (error instanceof ApiClientError) {
+      const details = error.details;
+      const data = !!details && typeof details === 'object' && !Array.isArray(details)
+        ? (details as Record<string, unknown>)
+        : {};
+      const rawIssues = Array.isArray(data['issues']) ? (data['issues'] as ExportFailure['issues']) : [];
       throw new ExportError({
-        code: 'INTERNAL_ERROR',
-        httpStatus: 0,
-        message: '导出超时（60s），未完成下载；请缩小筛选范围后重试。',
-        limit: null,
-        total: null,
-        issues: [],
+        code: error.code,
+        httpStatus: error.httpStatus,
+        message: error.kind === 'timeout'
+          ? '导出超时（60s），未完成下载；请缩小筛选范围后重试。'
+          : error.message,
+        limit: envelopeNumber(data, 'limit'),
+        total: envelopeNumber(data, 'total'),
+        issues: rawIssues,
       });
+    }
     throw new ExportError({
       code: 'INTERNAL_ERROR',
       httpStatus: 0,
@@ -158,14 +133,7 @@ export async function exportModelCsv(
       total: null,
       issues: [],
     });
-  } finally {
-    clearTimeout(timer);
   }
-}
-
-function requestId(): string {
-  const random = globalThis.crypto?.randomUUID?.();
-  return random ?? `req-${Date.now().toString(36)}`;
 }
 
 export class ExportError extends Error {

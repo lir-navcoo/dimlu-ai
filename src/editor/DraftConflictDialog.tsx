@@ -2,8 +2,11 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import { AlertTriangle, Plus, Server, Upload } from 'lucide-react';
 import { Button } from '../ui/primitives';
-import type { ProjectStorage } from '../../packages/editor/project-storage';
-import type { ConflictChoice, DraftConflictState } from '../../packages/editor/draft-remote';
+import type {
+  ConflictChoice,
+  DraftConflictState,
+  ProjectStorage,
+} from '../../packages/editor/project-storage';
 import { CoEditConflictDialog, type CoEditConflictChoice } from './CoEditConflictDialog';
 import './draft-conflict.css';
 

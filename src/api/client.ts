@@ -89,6 +89,8 @@ export interface RequestOptions {
   requestId?: string;
   /** 内部保留：401 单飞刷新与重放至多一次；业务调用不得设置。 */
   skipAuthRetry?: boolean;
+  /** 内部保留：非 JSON 原始响应（如流式 CSV 下载），复用 401/403/超时契约；业务调用不得设置。 */
+  rawResponse?: boolean;
 }
 
 export interface ApiResult<T> {
@@ -175,6 +177,16 @@ export class ApiClient {
     return this.requestOnce<T>(path, options);
   }
 
+  /**
+   * 非 JSON 原始响应入口（F-05）：流式 CSV 下载等非信封响应也走统一 client 的
+   * Bearer 注入 / 401 单飞刷新重放 / 403 统一兜底 / 超时与 requestId 契约。
+   * 仅在 response.ok 时返回原始 Response；非 2xx 仍按信封解析并抛 ApiClientError。
+   */
+  async requestRaw(path: string, options: RequestOptions = {}): Promise<Response> {
+    const result = await this.requestOnce<Response>(path, { ...options, rawResponse: true });
+    return result.data;
+  }
+
   private async requestOnce<T>(path: string, options: RequestOptions = {}): Promise<ApiResult<T>> {
     const requestId = options.requestId ?? newRequestId();
     const method = options.method ?? 'GET';
@@ -205,6 +217,14 @@ export class ApiClient {
         body: hasBody ? JSON.stringify(options.body) : undefined,
         signal: controller.signal,
       });
+      if (options.rawResponse && response.ok) {
+        return {
+          data: response as unknown as T,
+          requestId,
+          etag: response.headers?.get?.('etag') ?? null,
+          status: response.status,
+        };
+      }
       let payload: unknown;
       try {
         payload = await response.json();

@@ -24,8 +24,11 @@ export function useModelExport(appId: string, modelId: string) {
         setExportNotice(
           outcome.verified
             ? `导出完成：${outcome.filename}（${outcome.rowCount} 行）。`
-            : // AC-CN-07：流式无原子性可检测——不一致即提示重试，不静默交付截断文件。
-              `导出可能不完整（声明 ${outcome.declaredTotal} 行，实际 ${outcome.rowCount} 行），请重试。`,
+            : outcome.declaredTotal === null
+              ? // F-05：头缺失/被代理剥离，无法核对完整性（fail-closed，不伪装成功）。
+                `导出已下载，但缺少完整性声明头，无法核对是否完整（实际 ${outcome.rowCount} 行），请重试。`
+              : // AC-CN-07：流式无原子性可检测——不一致即提示重试，不静默交付截断文件。
+                `导出可能不完整（声明 ${outcome.declaredTotal} 行，实际 ${outcome.rowCount} 行），请重试。`,
         );
       } catch (reason) {
         if (reason instanceof ExportError && reason.code === 'EXPORT_LIMIT_EXCEEDED')

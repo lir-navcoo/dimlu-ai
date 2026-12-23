@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { RowsPage } from '../src/admin-console/data/RowsPage';
-import { ApiClientError } from '../src/api/client';
+import { ApiClientError, versionFromETag } from '../src/api/client';
 import { resetAuthRoleForTests, setAuthRole } from '../src/api/auth-token';
 
 /**
@@ -37,7 +37,8 @@ vi.mock('../src/admin-console/api', () => ({
       ? ((error.details as { currentVersion?: number }).currentVersion ?? null)
       : null,
   issuesOf: () => [],
-  rowVersionFromEtag: (etag: string | null) => (etag ? Number(etag.replace(/\D/g, '')) : null),
+  // F-09：复用真实解析器（单一权威），不再用假解析器掩盖 #24→#25 CAS 链。
+  rowVersionFromEtag: (etag: string | null) => versionFromETag(etag),
 }));
 
 vi.mock('../src/admin-console/shared/useReleaseDeclarations', () => ({
@@ -129,6 +130,20 @@ describe('RowsPage', () => {
       expect(patchRow).toHaveBeenLastCalledWith('app-1', 'orders', 'row-1', 7, expect.anything()),
     );
     expect(await screen.findByText('数据行已保存，变更即时生效。')).not.toBeNull();
+  });
+
+  it('F-09：#24 详情 ETag 优先于 body version 作为 #25 CAS 的 If-Match', async () => {
+    // 列表快照 version=4，详情 ETag="v7" 与 body version=4 不一致——
+    // 真契约要求用 ETag 解析出的 7，走 body version 会因陈旧版本必败 409。
+    getRow.mockResolvedValue({ ...okResult(rowFixture()), etag: '"v7"' });
+    patchRow.mockResolvedValueOnce(okResult({ ...rowFixture(), version: 8 }));
+    render(<RowsPage appId="app-1" modelId="orders" />);
+    fireEvent.click(await screen.findByRole('button', { name: '编辑数据行 row-1' }));
+    await screen.findByRole('dialog', { name: /编辑数据行 row-1/ });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() =>
+      expect(patchRow).toHaveBeenCalledWith('app-1', 'orders', 'row-1', 7, expect.anything()),
+    );
   });
 
   it('409 弹层选让步：加载服务端最新进表单，不静默覆盖（AC-CN-05）', async () => {

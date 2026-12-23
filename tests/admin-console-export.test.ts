@@ -103,6 +103,51 @@ describe('exportModelCsv', () => {
     expect((error as ExportError).issues).toHaveLength(1);
   });
 
+  it('F-05：X-Dimlu-Export-Total 缺失时 verified=false（不得 fail-open 报成功）', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => csvResponse('id,name\n1,a\n', null)));
+    const outcome = await exportModelCsv('app-1', 'orders', [], undefined);
+    expect(outcome.declaredTotal).toBeNull();
+    expect(outcome.verified).toBe(false);
+  });
+
+  it('F-05：401 expired_token 走统一 client 单飞刷新并重放导出请求', async () => {
+    const { setAccessToken, clearAccessToken } = await import('../src/api/auth-token');
+    setAccessToken('stale-token');
+    const calls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        calls.push(url);
+        if (url.includes('/auth/refresh')) {
+          return new Response(
+            JSON.stringify({ code: 0, data: { accessToken: 'fresh-token' }, message: 'ok', requestId: 'r2' }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if ((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.length === 1) {
+          return new Response(
+            JSON.stringify({ code: 'UNAUTHENTICATED', data: { reason: 'expired_token' }, message: 'expired', requestId: 'r1' }),
+            { status: 401, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return csvResponse('id,name\n1,a\n', '1');
+      }),
+    );
+    try {
+      const outcome = await exportModelCsv('app-1', 'orders', [], undefined);
+      expect(outcome.verified).toBe(true);
+      expect(calls.some((u) => u.includes('/auth/refresh'))).toBe(true);
+      const exportCalls = calls.filter((u) => u.includes('/export'));
+      expect(exportCalls).toHaveLength(2);
+      const replayInit = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls
+        .filter((c) => String(c[0]).includes('/export'))[1][1] as RequestInit;
+      expect((replayInit.headers as Record<string, string>)['Authorization']).toBe('Bearer fresh-token');
+    } finally {
+      clearAccessToken();
+    }
+  });
+
   it('filter/sort 逐字透传为查询参数（#23 白名单语义复用）', async () => {
     const fetchMock = vi.fn(async () => csvResponse('id\n1\n', '1'));
     vi.stubGlobal('fetch', fetchMock);
