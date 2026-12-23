@@ -44,8 +44,12 @@ public interface FlowEnginePort {
     /** 步骤明细（ACT_HI_ACTINST 投影；先经 findRun 租户校验后按 processInstanceId 查询）。 */
     List<HistoricActivityInstance> activityInstances(UUID tenantId, String processInstanceId);
 
-    /** 流程变量（供 lastError/initiator 回显；单点内调用）。 */
-    List<HistoricVariableInstance> variablesOf(String processInstanceId);
+    /**
+     * 流程变量（供 lastError/initiator 回显；tenantId 强制）。
+     * ACT_HI_VARINST 无原生租户查询条件，单点内先经 rawHistoricInstance(tenantId, ...) 校验实例归属；
+     * 跨租户/不存在统一 empty，不依赖调用方前置校验。
+     */
+    List<HistoricVariableInstance> variablesOf(UUID tenantId, String processInstanceId);
 
     /** A-2 收敛：deadletter 作业投影（processInstanceId + 失败原因），供后台扫描 job 消费。 */
     record DeadletterInfo(String processInstanceId, String tenantId, String exceptionMessage) {}

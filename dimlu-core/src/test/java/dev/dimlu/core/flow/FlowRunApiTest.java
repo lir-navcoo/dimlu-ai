@@ -214,6 +214,31 @@ class FlowRunApiTest {
         return new FlowRateLimiter(redis);
     }
 
+    /** P2-1 回归：list/detail 两条投影路径都必须把 tenantId 传入 variablesOf（单点强制参数）。 */
+    @Test
+    void variableReadsAlwaysCarryTenantIdFromQueryService() {
+        FlowFakes.FakeEngine scoped = new FlowFakes.FakeEngine() {
+            private FlowEnginePort.RunListItem run() {
+                return new FlowEnginePort.RunListItem("run-owned", "kickoff", "manual:1",
+                        null, null, null, null, "def-kickoff:1");
+            }
+            @Override
+            public java.util.List<FlowEnginePort.RunListItem> listRuns(
+                    UUID tenantId, UUID appId, String flowId, String status, long limit, long offset) {
+                return java.util.List.of(run());
+            }
+            @Override
+            public java.util.Optional<FlowEnginePort.RunListItem> findRun(
+                    UUID tenantId, UUID appId, String processInstanceId) {
+                return java.util.Optional.of(run());
+            }
+        };
+        FlowRunQueryService qs = new FlowRunQueryService(scoped);
+        qs.list(TENANT, APP, null, null, 1, 20);
+        qs.detail(TENANT, APP, "run-owned");
+        assertThat(scoped.variablesOfTenants).containsExactly(TENANT, TENANT);
+    }
+
     @Test
     void runListAndDetailServedFromEngineHistoryProjection() throws Exception {
         mvc.perform(get("/api/v1/apps/{app}/flow-runs", APP))

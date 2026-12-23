@@ -95,6 +95,16 @@ public class DraftService {
         return new SaveResult(expectedVersion + 1, hash);
     }
 
+    /**
+     * P2-3：真并发双设备首次 PUT 同一 app 撞 uq_draft_app 后的 409 出口（与 CAS 版本冲突同形）。
+     * 在 @Transactional 边界之外调用：此刻读到的 draft 即并发胜者落库的权威状态；
+     * 返回与 save() CAS 分支一致的 currentVersion 载荷，绝不自动覆盖。
+     */
+    public BusinessException concurrentCreateConflict(UUID appId) {
+        Draft winner = get(appId); // 仍不可见则 404，不伪造版本
+        return BusinessException.conflict(Map.of("currentVersion", winner.version()));
+    }
+
     /** 读取草稿（app 键控共享草稿，任一角色可读——draft:read 三值 Y，§8.1）；无草稿返回 404（AC-05）。 */
     public Draft get(UUID appId) {
         appService.get(appId);

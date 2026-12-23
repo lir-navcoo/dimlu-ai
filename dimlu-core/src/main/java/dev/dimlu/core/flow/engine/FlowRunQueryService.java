@@ -35,7 +35,7 @@ public class FlowRunQueryService {
         String normalizedStatus = normalizeStatus(status);
         List<FlowRunProjection> items = engine
                 .listRuns(tenantId, appId, flowId, normalizedStatus, limit, (page - 1) * limit)
-                .stream().map(this::project).toList();
+                .stream().map(run -> project(tenantId, run)).toList();
         long total = engine.countRuns(tenantId, appId, flowId, normalizedStatus);
         return PageResult.of(items, total, page, Math.toIntExact(limit));
     }
@@ -44,7 +44,7 @@ public class FlowRunQueryService {
     public Map<String, Object> detail(UUID tenantId, UUID appId, String processInstanceId) {
         FlowEnginePort.RunListItem run = engine.findRun(tenantId, appId, processInstanceId)
                 .orElseThrow(BusinessException::notFound);
-        Map<String, String> vars = variableMap(processInstanceId);
+        Map<String, String> vars = variableMap(tenantId, processInstanceId);
         List<Map<String, Object>> steps = engine.activityInstances(tenantId, processInstanceId)
                 .stream().map(a -> {
                     Map<String, Object> step = new java.util.LinkedHashMap<String, Object>();
@@ -70,9 +70,9 @@ public class FlowRunQueryService {
         return detail;
     }
 
-    private FlowRunProjection project(FlowEnginePort.RunListItem run) {
+    private FlowRunProjection project(UUID tenantId, FlowEnginePort.RunListItem run) {
         Map<String, String> vars = "row".equals(prefixOf(run.businessKey()))
-                ? Map.of() : variableMap(run.processInstanceId());
+                ? Map.of() : variableMap(tenantId, run.processInstanceId());
         return new FlowRunProjection(run.processInstanceId(), run.flowId(),
                 triggerTypeOf(run.businessKey(), vars), run.businessKey(),
                 toInstant(run.startTime()), toInstant(run.endTime()),
@@ -80,9 +80,9 @@ public class FlowRunQueryService {
                 stateOf(run.endTime(), run.deleteReason()));
     }
 
-    private Map<String, String> variableMap(String processInstanceId) {
+    private Map<String, String> variableMap(UUID tenantId, String processInstanceId) {
         Map<String, String> vars = new java.util.HashMap<>();
-        for (var v : engine.variablesOf(processInstanceId)) {
+        for (var v : engine.variablesOf(tenantId, processInstanceId)) {
             vars.put(v.getVariableName(), v.getValue() == null ? null : String.valueOf(v.getValue()));
         }
         return vars;

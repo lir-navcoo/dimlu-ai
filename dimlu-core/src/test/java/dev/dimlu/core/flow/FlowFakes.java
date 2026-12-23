@@ -55,6 +55,8 @@ public final class FlowFakes {
         /** A-2 收敛：预置的 deadletter 作业 + 已收敛的实例集合。 */
         public final List<DeadletterInfo> deadletters = new ArrayList<>();
         public final java.util.Set<String> convergedInstances = new java.util.LinkedHashSet<>();
+        /** P2-1 回归：记录每次 variablesOf 调用的 tenantId（单点强制参数传递）。 */
+        public final List<UUID> variablesOfTenants = new ArrayList<>();
 
         @Override
         public DeploymentInfo deploy(UUID tenantId, String flowId, String deploymentName, String bpmnXml) {
@@ -93,7 +95,10 @@ public final class FlowFakes {
 
         @Override
         public List<org.flowable.variable.api.history.HistoricVariableInstance> variablesOf(
-                String processInstanceId) { return List.of(); }
+                UUID tenantId, String processInstanceId) {
+            variablesOfTenants.add(tenantId);
+            return List.of();
+        }
 
         @Override
         public List<DeadletterInfo> listDeadletters() { return new ArrayList<>(deadletters); }

@@ -117,9 +117,7 @@ public final class JwtCodec {
         if (!ISSUER.equals(claims.getIssuer())) {
             throw new UnauthenticatedException(UnauthenticatedReason.INVALID_TOKEN);
         }
-        if (!claims.getAudience().contains(AUDIENCE)) {
-            throw new UnauthenticatedException(UnauthenticatedReason.INVALID_TOKEN);
-        }
+        requireExpectedAudience(claims);
         UUID sub = parseUuidClaim(claims.getSubject());
         UUID tid = parseUuidClaim(claims.getClaim("tid"));
         // 验证顺序第六步（P4-SPEC-RBAC §6.1）：role claim 存在且 ∈ 三值，否则 401 invalid_token；
@@ -129,6 +127,18 @@ public final class JwtCodec {
             throw new UnauthenticatedException(UnauthenticatedReason.INVALID_TOKEN);
         }
         return new VerifiedClaims(sub, tid, role);
+    }
+
+    /**
+     * aud claim 校验（P2-2）：getAudience() 可能为 null（缺 aud 或 Nimbus 兼容分支），
+     * 判 null 后统一 fail-closed 401 INVALID_TOKEN，绝不让 NPE 冒泡成 500。
+     * 供 null claim 回归测试直击该分支。
+     */
+    public static void requireExpectedAudience(JWTClaimsSet claims) throws UnauthenticatedException {
+        java.util.List<String> aud = claims.getAudience();
+        if (aud == null || !aud.contains(AUDIENCE)) {
+            throw new UnauthenticatedException(UnauthenticatedReason.INVALID_TOKEN);
+        }
     }
 
     /** 防御性兜底：密钥由 AuthModeGuard 启动时强制（恒可用）；走到这里即装配异常，诚实返回 500 不伪造凭证。 */

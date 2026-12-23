@@ -18,12 +18,16 @@
     </resultMap>
     <sql id="cols">id, tenant_id, app_id, flow_id, name, secret_hash, enabled, created_by, created_at, updated_at, last_rotated_at, deleted_at</sql>
 
-    <!-- 显式携带 tenant_id：E09 归属条件进查询（flow_webhooks 已纳入 TENANT_TABLES，双保险同形） -->
+    <!-- 显式携带 tenant_id/app_id：E09 归属条件进查询。flow_webhooks 不进 TENANT_TABLES
+         （#34 入站发生在租户上下文建立之前，纳入拦截器即入站全挂；TenantLineConfig 登记此例外），
+         查询/写入显式携带 tenant_id + app_id，入站归属由 secret 常量时间验签保证。 -->
     <select id="selectByIdScoped" resultMap="hookMap">
         SELECT <include refid="cols"/> FROM flow_webhooks
         WHERE tenant_id = #{tenantId} AND app_id = #{appId} AND id = #{id} AND deleted_at IS NULL
     </select>
-    <!-- #34 入站：tenant 由 appId 归属校验得出（controller 先查 app），查询仍显式带 app_id 维度 -->
+    <!-- #34 入站：controller 不前置查 app，tenant 由验签后的 hook 行 tenant_id 得出；
+         真实防线 = app_id 全局唯一 + hookId 随机 UUID + secret 常量时间验签 +
+         hook 不存在/未启用统一 404，查询显式携带 app_id 维度（无 tenant_id 条件）。 -->
     <select id="selectByIdForIngress" resultMap="hookMap">
         SELECT <include refid="cols"/> FROM flow_webhooks
         WHERE app_id = #{appId} AND id = #{id} AND deleted_at IS NULL

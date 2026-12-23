@@ -51,7 +51,14 @@ public class DraftController {
             @RequestBody SaveDraftRequest req) {
         authorizer.require(RoleAuthorizer.PermissionPoint.DRAFT_WRITE, appId);
         long expectedVersion = service.parseIfMatch(ifMatch);
-        DraftService.SaveResult result = service.save(appId, expectedVersion, req.schema());
+        DraftService.SaveResult result;
+        try {
+            result = service.save(appId, expectedVersion, req.schema());
+        } catch (org.springframework.dao.DuplicateKeyException dupe) {
+            // P2-3：真并发双设备首次 PUT 撞 uq_draft_app（与 /import 同形转译）——
+            // 转 409 + currentVersion；其他 DataAccessException 不属于唯一约束，不在此吞。
+            throw service.concurrentCreateConflict(appId);
+        }
         return ResponseEntity.ok()
                 .header(HttpHeaders.ETAG, DraftService.etag(result.version()))  // RFC7232 规范：ETag: "vN"
                 .body(ApiResponse.ok(Map.of("version", result.version(),

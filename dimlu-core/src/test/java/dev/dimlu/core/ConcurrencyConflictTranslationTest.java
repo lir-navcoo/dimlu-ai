@@ -136,6 +136,56 @@ class ConcurrencyConflictTranslationTest {
                         new DraftController.ImportDraftRequest("2026-01-01", schema, "local-hash-y")));
     }
 
+    // ---- P2-3：PUT /draft 首建并发撞 uq_draft_app ----
+
+    @Test
+    void concurrentFirstPutSameAppTranslatesTo409WithCurrentVersion() throws Exception {
+        JsonNode schema = fixture();
+        Fakes.FakeApps apps = new Fakes.FakeApps();
+        App app = new AppService(apps, new Fakes.FakePointers()).create("race-put", "名字");
+
+        Draft winner = new Draft(UUID.randomUUID(), app.id(), user, 1L, schema.toString(),
+                CanonicalJson.sha256(schema), StructuralValidator.SCHEMA_VERSION, Instant.now());
+        java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
+        Fakes.FakeDrafts drafts = new Fakes.FakeDrafts() {
+            @Override public Draft insert(Draft d) { throw new DuplicateKeyException("uq_draft_app"); }
+            @Override public Optional<Draft> findByApp(UUID appId) {
+                // 首建竞态：save 首次读为空 -> insert 撞唯一约束；回滚后重读才见胜者草稿
+                return reads.getAndIncrement() == 0 ? Optional.empty() : Optional.of(winner);
+            }
+        };
+        DraftService service = new DraftService(drafts,
+                new AppService(apps, new Fakes.FakePointers()), new StructuralValidator());
+        DraftController controller = new DraftController(service, mock(DraftImportService.class),
+                Fakes.envRoleAuthorizer());
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> controller.save(app.id(), "v1", new DraftController.SaveDraftRequest(schema)));
+        assertEquals(ErrorCode.REVISION_CONFLICT, ex.error());
+        assertEquals(409, ex.httpStatus());
+        Map<?, ?> data = (Map<?, ?>) ex.data();
+        assertEquals(1L, data.get("currentVersion"));
+    }
+
+    @Test
+    void concurrentFirstPutDoesNotSwallowNonUniqueFailures() throws Exception {
+        JsonNode schema = fixture();
+        Fakes.FakeApps apps = new Fakes.FakeApps();
+        App app = new AppService(apps, new Fakes.FakePointers()).create("race-put2", "名字");
+        Fakes.FakeDrafts drafts = new Fakes.FakeDrafts() {
+            @Override public Draft insert(Draft d) {
+                throw new DataAccessResourceFailureException("connection lost");
+            }
+        };
+        DraftService service = new DraftService(drafts,
+                new AppService(apps, new Fakes.FakePointers()), new StructuralValidator());
+        DraftController controller = new DraftController(service, mock(DraftImportService.class),
+                Fakes.envRoleAuthorizer());
+
+        assertThrows(DataAccessResourceFailureException.class,
+                () -> controller.save(app.id(), "v1", new DraftController.SaveDraftRequest(schema)));
+    }
+
     // ---- A-1（QA advisory）：localHash 契约非必填，冲突载荷不得 NPE ----
 
     @Test

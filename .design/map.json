@@ -4,19 +4,24 @@
     "package.json"
   ],
   "totals": {
-    "codeFiles": 5272,
-    "bytes": 2763416211,
-    "lines": 7035043,
-    "pages": 1235,
-    "tests": 817
+    "codeFiles": 6244,
+    "bytes": 3348480457,
+    "lines": 7607728,
+    "pages": 1505,
+    "tests": 1130
   },
   "entries": [
     "src/App.tsx",
     "src/bootstrap.ts",
     "src/main.tsx",
+    "templates/material-starter/src/index.tsx",
+    "src/admin-console/entry.tsx",
     "src/api/app.ts",
     "src/materials/index.ts",
     "src/router/index.ts",
+    "packages/extension-sdk/src/index.ts",
+    "packages/extension-sdk/src/policy/index.ts",
+    "packages/extension-cli/src/main.ts",
     "outputs/prod-sim-workspace/isolated/src/App.tsx",
     "outputs/prod-sim-workspace/isolated/src/bootstrap.ts",
     "outputs/prod-sim-workspace/isolated/src/main.tsx",
@@ -25,12 +30,7 @@
     "outputs/prod-sim-workspace/isolated/src/router/index.ts",
     "outputs/prod-sim-workspace/candidate-source/src/App.tsx",
     "outputs/monaco-dompurify-91/candidate/src/App.tsx",
-    "outputs/monaco-dompurify-91/candidate/src/bootstrap.ts",
-    "outputs/monaco-dompurify-91/candidate/src/main.tsx",
-    "outputs/monaco-dompurify-91/candidate/src/api/app.ts",
-    "outputs/monaco-dompurify-91/candidate/src/materials/index.ts",
-    "outputs/monaco-dompurify-91/candidate/src/router/index.ts",
-    "outputs/monaco-dompurify-91/baseline/src/App.tsx"
+    "outputs/monaco-dompurify-91/candidate/src/bootstrap.ts"
   ],
   "pages": [
     "canvas-runtime.html",
@@ -64,41 +64,45 @@
     "tests/action-acceptance.test.tsx",
     "tests/action-authoring.test.tsx",
     "tests/action-branch-editor.test.tsx",
+    "tests/admin-console-connections.test.tsx",
+    "tests/admin-console-export-error.test.tsx",
+    "tests/admin-console-members.test.tsx",
+    "tests/admin-console-models.test.tsx",
+    "tests/admin-console-rows.test.tsx",
+    "tests/admin-console-runs.test.tsx",
     "tests/application-navigation.test.tsx",
     "tests/application-runtime-host.test.tsx",
-    "tests/boolean-material.test.tsx",
-    "tests/bulk-duplicate-tabs-runtime.test.tsx",
-    "tests/bulk-duplicate-ui.test.tsx",
-    "tests/canvas-context-menu.test.tsx",
-    "tests/canvas-document-host.test.tsx",
-    "tests/canvas-parent-selection.test.tsx",
-    "tests/canvas-resize.test.tsx"
+    "tests/boolean-material.test.tsx"
   ],
   "tests": [
     "tests/action-acceptance.test.tsx",
     "tests/action-authoring.test.tsx",
     "tests/action-branch-editor.test.tsx",
     "tests/action-commands.test.ts",
+    "tests/admin-console-api.test.ts",
+    "tests/admin-console-chunk.test.ts",
+    "tests/admin-console-connections.test.tsx",
+    "tests/admin-console-export-error.test.tsx",
+    "tests/admin-console-export.test.ts",
+    "tests/admin-console-members.test.tsx",
+    "tests/admin-console-models.test.tsx",
+    "tests/admin-console-router.test.ts",
+    "tests/admin-console-rows.test.tsx",
+    "tests/admin-console-runs.test.tsx",
     "tests/api-client.test.ts",
     "tests/app-identity.test.ts",
     "tests/application-directory.test.ts",
     "tests/application-methods.test.ts",
     "tests/application-navigation.test.tsx",
-    "tests/application-runtime-host.test.tsx",
-    "tests/boolean-material.test.tsx",
-    "tests/bootstrap.test.ts",
-    "tests/bulk-duplicate-tabs-runtime.test.tsx",
-    "tests/bulk-duplicate-ui.test.tsx",
-    "tests/canvas-context-menu.test.tsx",
-    "tests/canvas-document-host.test.tsx",
-    "tests/canvas-parent-selection.test.tsx",
-    "tests/canvas-resize.test.tsx",
-    "tests/canvas-stage-app.test.tsx",
-    "tests/canvas-stage-geometry.test.ts"
+    "tests/application-runtime-host.test.tsx"
   ],
   "bigFiles": [
     {
       "path": "outputs/monaco-dompurify-91/dev-cache/deps/format-DKAKPAXL.js",
+      "lines": 110379
+    },
+    {
+      "path": "outputs/c6-acceptance/.vite-cache/deps/format-DUczMwXX.js",
       "lines": 110379
     },
     {
@@ -146,6 +150,10 @@
       "lines": 68216
     },
     {
+      "path": "outputs/c6-acceptance/.vite-cache/deps/lucide-react.js",
+      "lines": 68216
+    },
+    {
       "path": ".cache-quarantine-outside/.cache-quarantine/.vite-ux-acceptance-stage-5187/deps/lucide-react.js",
       "lines": 68216
     },
@@ -168,20 +176,12 @@
     {
       "path": ".cache-quarantine-outside/.cache-quarantine/.vite/deps_temp_6800d6d0/lucide-react.js",
       "lines": 68216
-    },
-    {
-      "path": ".cache-quarantine-outside/.cache-quarantine/.vite/deps_temp_6940cd02/lucide-react.js",
-      "lines": 68216
-    },
-    {
-      "path": ".cache-quarantine-outside/.cache-quarantine/.vite/deps_temp_89260865/lucide-react.js",
-      "lines": 68216
     }
   ],
   "buckets": {
     "outputs": {
-      "files": 2346,
-      "lines": 2347000
+      "files": 3010,
+      "lines": 2884076
     },
     ".cache-quarantine-outside": {
       "files": 1228,
@@ -191,33 +191,33 @@
       "files": 719,
       "lines": 165354
     },
+    "dimlu-core": {
+      "files": 284,
+      "lines": 26553
+    },
     "tests": {
-      "files": 207,
-      "lines": 58228
+      "files": 239,
+      "lines": 62789
     },
     "src": {
-      "files": 168,
-      "lines": 42569
+      "files": 213,
+      "lines": 48942
     },
     "dist-ui-check": {
       "files": 114,
       "lines": 276793
     },
-    "dimlu-core": {
-      "files": 87,
-      "lines": 5963
+    "packages": {
+      "files": 74,
+      "lines": 12636
     },
     "evidence": {
       "files": 63,
       "lines": 138791
     },
-    "packages": {
-      "files": 51,
-      "lines": 10300
-    },
     "scripts": {
-      "files": 46,
-      "lines": 13542
+      "files": 49,
+      "lines": 13829
     },
     ".build-application-chain-audit": {
       "files": 31,
@@ -246,6 +246,7 @@
     "@platejs/indent",
     "@platejs/list",
     "@platejs/utils",
+    "@xyflow/react",
     "ajv",
     "clsx",
     "jsep",
@@ -260,10 +261,11 @@
     "sucrase",
     "tailwind-merge"
   ],
-  "dependencyCount": 18,
+  "dependencyCount": 19,
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build",
+    "build": "node scripts/sync-flow-schema.mjs && tsc --noEmit && vite build && node scripts/check-flow-editor-budget.mjs && node scripts/check-admin-console-budget.mjs && node scripts/check-first-load-budget.mjs",
+    "gate:first-load": "node scripts/check-first-load-budget.mjs --strict",
     "test": "vitest run",
     "schema:export": "node --experimental-strip-types scripts/export-artifacts.ts",
     "format": "prettier --write .",
@@ -301,8 +303,8 @@
       "why": "最长的文件（110379 行）：通常是最需要拆的"
     },
     {
-      "path": ".cache-quarantine-outside/.cache-quarantine/.vite-ux-acceptance-stage-5187/deps/format-BGwWyUa6.js",
-      "why": "最长的文件（110131 行）：通常是最需要拆的"
+      "path": "outputs/c6-acceptance/.vite-cache/deps/format-DUczMwXX.js",
+      "why": "最长的文件（110379 行）：通常是最需要拆的"
     }
   ]
 }

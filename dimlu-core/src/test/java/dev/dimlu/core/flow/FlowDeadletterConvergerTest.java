@@ -63,7 +63,7 @@ class FlowDeadletterConvergerTest {
             @Override public long countRuns(UUID t, UUID a, String f, String s) { return 0; }
             @Override public java.util.Optional<RunListItem> findRun(UUID t, UUID a, String p) { return java.util.Optional.empty(); }
             @Override public List<org.flowable.engine.history.HistoricActivityInstance> activityInstances(UUID t, String p) { return List.of(); }
-            @Override public List<org.flowable.variable.api.history.HistoricVariableInstance> variablesOf(String p) { return List.of(); }
+            @Override public List<org.flowable.variable.api.history.HistoricVariableInstance> variablesOf(UUID t, String p) { return List.of(); }
             @Override public int cancelTimerJobs(UUID t, String d) { return 0; }
             @Override public java.util.Optional<org.flowable.engine.history.HistoricProcessInstance> rawHistoricInstance(UUID t, String p) { return java.util.Optional.empty(); }
         };

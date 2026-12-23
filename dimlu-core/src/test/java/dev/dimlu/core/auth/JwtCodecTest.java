@@ -2,6 +2,8 @@ package dev.dimlu.core.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.util.Date;
@@ -123,6 +125,30 @@ class JwtCodecTest {
                 UnauthenticatedReason.INVALID_TOKEN);
         // 非法 token 文本 / 空串
         assertReasonThrown(c, "garbage.token.here", UnauthenticatedReason.INVALID_TOKEN);
+    }
+
+    /** P2-2 回归：Nimbus 某些构造/版本下 getAudience() 可为 null，必须判 null 后 401，不得 NPE→500。 */
+    @Test
+    void nullAudienceClaimIsInvalidTokenNotNpe() throws Exception {
+        JWTClaimsSet claims = mock(JWTClaimsSet.class);
+        when(claims.getAudience()).thenReturn(null);
+        assertThatThrownBy(() -> JwtCodec.requireExpectedAudience(claims))
+                .isInstanceOf(UnauthenticatedException.class)
+                .satisfies(ex -> assertReason((UnauthenticatedException) ex, UnauthenticatedReason.INVALID_TOKEN));
+    }
+
+    /** P2-2 回归：签名有效但缺 aud claim 时 NPE 冒泡 500 —— 必须 fail-closed 401 invalid_token。 */
+    @Test
+    void missingAudienceClaimIsInvalidTokenNotNpe() throws Exception {
+        JwtCodec c = codec();
+        Instant now = Instant.now();
+        String noAud = sign(customBuilder()
+                .subject(SUB.toString()).claim("tid", TID.toString()).claim("role", "admin")
+                .issuer(JwtCodec.ISSUER)
+                .issueTime(Date.from(now)).expirationTime(Date.from(now.plusSeconds(60))).build());
+        assertReasonThrown(c, noAud, UnauthenticatedReason.INVALID_TOKEN);
+        // 正常 aud 仍通过（对照：非泄漏而是精确缺 claim 校验）
+        assertThat(c.verify(c.issue(SUB, TID, "admin", now), now.plusSeconds(60)).sub()).isEqualTo(SUB);
     }
 
     @Test

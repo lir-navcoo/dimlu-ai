@@ -339,7 +339,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_conn_app_name  ON data_connections (tenant_
 --   备份 → 下列 CREATE TABLE/INDEX（幂等）→ 校验：
 --     既有表行数不变；\dt 多出 flow_webhooks/flow_deployments；新表零行。
 --   回滚（仅本地/测试）：DROP TABLE flow_webhooks;（webhook secret 重建即可，无业务数据损失）
---   flow_webhooks 纳入 TenantLineConfig.TENANT_TABLES（第一列 tenant_id，E09/E17）；
+--   flow_webhooks 不进 TenantLineConfig.TENANT_TABLES（#34 入站发生在租户上下文建立之前，
+--     纳入拦截器即入站全挂；查询/写入显式携带 tenant_id + app_id，E09/E17）；
 --   secret_hash = sha256 hex 单向（C7 凭据先例 ADR-0010）；明文永不落库/入日志（E16/E07）。
 CREATE TABLE IF NOT EXISTS flow_webhooks (
     id              uuid        PRIMARY KEY DEFAULT gen_random_uuid(),

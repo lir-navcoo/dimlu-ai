@@ -33,7 +33,8 @@ import dev.dimlu.core.flow.port.FlowEnginePort;
  * 1. 全项目只允许本类 import org.flowable.engine.* 服务接口并调用查询/命令；
  * 2. 每个查询/命令方法的第一个过滤条件必须是 tenantId（原生 query API）；
  * 3. 跨租户/不存在统一 empty/空列表语义（统一 404，逐字节无泄漏）；
- * 4. 历史变量只在实例经租户校验后按 processInstanceId 查询（§5.5）。
+ * 4. 历史变量由 variablesOf(tenantId, ...) 在单点内先经 rawHistoricInstance(tenantId, ...) 校验归属后读取，
+ *    跨租户统一 empty（§5.5；P2-1 从调用方约定改为单点强制）。
  * 偏差登记：引擎表 schema 不可改（约 17 张 ACT_*），由本单点 + 代码评审 + AC-OR-12 兜底。
  */
 @Service
@@ -183,7 +184,13 @@ public class FlowRunAccessService implements FlowEnginePort {
     }
 
     @Override
-    public List<HistoricVariableInstance> variablesOf(String processInstanceId) {
+    public List<HistoricVariableInstance> variablesOf(UUID tenantId, String processInstanceId) {
+        // 单点强制（P2-1）：ACT_HI_VARINST 的 Flowable 查询 API 无 tenantId 过滤，
+        // 先经原生历史实例的 processInstanceTenantId 校验归属；跨租户/不存在统一 empty，
+        // 变量查询根本不执行，纪律不再依赖调用方自觉前置 findRun。
+        if (rawHistoricInstance(tenantId, processInstanceId).isEmpty()) {
+            return List.of();
+        }
         return historyService().createHistoricVariableInstanceQuery()
                 .processInstanceId(processInstanceId)
                 .list();
