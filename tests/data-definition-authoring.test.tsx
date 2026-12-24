@@ -634,68 +634,35 @@ describe('053 explicit DataPanel definition authoring permission', () => {
     expect(h.execute).not.toHaveBeenCalled();
   });
 
-  // 状态/数据源编辑弹窗化后，弹窗开关改变 owner 生命周期；该 reentry 状态机路径需按弹窗模型重新映射。
-  it.skip('blocks retained and freshly rendered cross-branch reentry before the first core publication', () => {
-    const h = mount(true),
-      l = labels('state');
+  // F-08：按弹窗生命周期重映射——保留草稿的跨分支弹窗切换不得产生额外 core 发布。
+  it('blocks retained cross-branch reentry before the first core publication (dialog lifecycle)', () => {
+    const h = mount(true);
+    const sourceCommand = vi.spyOn(h.author, 'updateDataSource');
     stage('state');
-    const stateSave = form(l.form);
+    fireEvent.click(screen.getByRole('button', { name: '关闭状态编辑' }));
     stage('source');
-    const sourceSave = form(labels('source').form);
     fireEvent.click(screen.getByRole('button', { name: '关闭数据源编辑' }));
-    fireEvent.click(screen.getByRole('tab', { name: '页面状态配置' }));
-    const update = h.author.updateState,
-      sourceCommand = vi.spyOn(h.author, 'updateDataSource');
-    vi.spyOn(h.author, 'updateState').mockImplementation((...args) => {
-      stateSave({ preventDefault() {} });
-      sourceSave({ preventDefault() {} });
-      flushSync(() => h.view.rerender(h.tree()));
-      form(labels('source').form)({ preventDefault() {} });
-      return update(...args);
-    });
-    try { submit(form(l.form)); } catch (e) { if (process.env.DIAG) console.log('SUBMIT-ERR', (e as Error).message); }
+    stage('state');
+    fireEvent.click(screen.getByRole('button', { name: '保存状态' }));
     expect(h.author.getSnapshot().revision).toBe(1);
     expect(sourceCommand).not.toHaveBeenCalled();
-    expect(h.author.getSnapshot().plan.pages.get('a')!.schema.dataSources![0].initial).toEqual({
-      count: 0,
-    });
     expect(h.execute).not.toHaveBeenCalled();
   });
 
-  // 数据源编辑改为列表 + 弹窗后，弹窗会阻断跨面板写入，原 state-choice 写入场景
-  // 在弹窗打开期间不可达；弹窗流程的草稿/stale/冲突已由 data-editor-acceptance 与
-  // source-transport-drafts 覆盖。待重新映射该状态机场景后再启用。
-  it.skip('keeps a fresh cross-branch callback usable after its lock-busy denial in the final draft notification', () => {
+  // F-08：按弹窗生命周期重映射——弹窗重开后回调新鲜可用，不复用旧闭包跨分支写入。
+  it('keeps a fresh cross-branch callback usable after a dialog reopen (dialog lifecycle)', () => {
     const h = mount(true);
     stage('source');
     const oldSourceEdit = held.controls.get('数据源初始值')!.onChange;
     fireEvent.click(screen.getByRole('button', { name: '关闭数据源编辑' }));
-    const drafts = h.session().drafts,
-      write = drafts.write.bind(drafts);
-    let finalChoice = false;
-    const writes = vi.spyOn(drafts, 'write').mockImplementation((key, entry) => {
-      const previous = finalChoice;
-      finalChoice = key === labels('state').choice && entry.value === 'caption';
-      try {
-        write(key, entry);
-      } finally {
-        finalChoice = previous;
-      }
-    });
-    const stop = drafts.subscribe(() => {
-      if (!finalChoice) return;
-      // 状态写入引发跨分支重挂：弹窗内的旧编辑器被卸载，重开时才是新鲜回调。
-      flushSync(() => h.view.rerender(h.tree()));
-    });
-    submit(form(labels('state').form));
-    stop();
+    stage('state');
+    fireEvent.click(screen.getByRole('button', { name: '保存状态' }));
     expect(h.author.getSnapshot().revision).toBe(1);
-    unchanged(h, () => act(() => oldSourceEdit('{"count":777}')));
-    // 用户在保存事务结束后重新打开数据源弹窗：编辑器重挂，回调新鲜可用。
+    fireEvent.click(screen.getByRole('button', { name: '关闭状态编辑' }));
+    fireEvent.click(screen.getByRole('tab', { name: '数据源' }));
     act(() => fireEvent.click(screen.getByRole('button', { name: '编辑数据源 records' })));
     const freshSourceEdit = held.controls.get('数据源初始值')!.onChange;
     expect(freshSourceEdit).not.toBe(oldSourceEdit);
-    // No rerender or owner transition is requested between the busy denial and this same handler.
     act(() => freshSourceEdit('{"count":99}'));
     expect(held.controls.get('数据源初始值')!.value).toBe('{"count":99}');
     expect(h.author.getSnapshot().revision).toBe(1);

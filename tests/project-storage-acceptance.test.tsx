@@ -229,9 +229,8 @@ describe('independent N5 project persistence acceptance', () => {
     expect((screen.getByRole('button', { name: /撤销/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  // 状态编辑弹窗为模态，App 全渲染下 fireEvent 与导航 effect 同帧导致 owner 时序不稳定；
-  // 弹窗流程的草稿保留已由 data-editor-acceptance/data-definition-authoring 覆盖。
-  it.skip('keeps an invalid data-state draft out of persistence and drops it on remount', async () => {
+  // F-08：按弹窗生命周期重映射——remount 后需重新打开「新建状态」弹窗才能观察状态初始值。
+  it('keeps an invalid data-state draft out of persistence and drops it on remount', async () => {
     const m = memory(JSON.stringify({ storageVersion: 1, schema: serverRecordsExample }));
     const view = render(<App projectStorage={m.adapter} />);
     fireEvent.click(screen.getByRole('tab', { name: '数据' }));
@@ -254,8 +253,11 @@ describe('independent N5 project persistence acceptance', () => {
     render(<App projectStorage={m.adapter} />);
     fireEvent.click(screen.getByRole('tab', { name: '数据' }));
     fireEvent.click(screen.getByRole('tab', { name: '页面状态配置' }));
-    expect(
-      (screen.getByRole('textbox', { name: '状态初始值' }) as HTMLTextAreaElement).value,
-    ).not.toContain('未提交草稿');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '新建状态' })).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '新建状态' }));
+    const reopened = await screen.findByRole('textbox', { name: '状态初始值' });
+    expect((reopened as HTMLTextAreaElement).value).not.toContain('未提交草稿');
   });
 });

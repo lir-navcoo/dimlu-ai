@@ -244,6 +244,33 @@ describe('流程图编辑器双面同步（AC-OR-20）', () => {
     expect(await screen.findByText(/flow\.transport\.missing/)).toBeTruthy();
   });
 
+  it('F-11：放弃修改确认层接管焦点（aria-modal / 移入 / Tab 循环 / 归还）', async () => {
+    openDialog();
+    await createFlow();
+    // 制造 dirty 后触发关闭 → 确认层出现
+    fireEvent.change(screen.getByRole('textbox', { name: '流程名称' }), {
+      target: { value: '改过的流程' },
+    });
+    const closer = screen.getByRole('button', { name: '关闭流程编排编辑器' });
+    closer.focus();
+    fireEvent.click(closer);
+    const confirm = await screen.findByRole('alertdialog', { name: '放弃未保存的修改？' });
+    expect(confirm.getAttribute('aria-modal')).toBe('true');
+    const keep = screen.getByRole('button', { name: '继续编辑' });
+    const discard = screen.getByRole('button', { name: '放弃修改' });
+    // 焦点移入确认层的「继续编辑」
+    await waitFor(() => expect(document.activeElement).toBe(keep));
+    // Tab 循环只在确认层两个动作按钮之间
+    fireEvent.keyDown(confirm, { key: 'Tab' });
+    expect(document.activeElement).toBe(discard);
+    fireEvent.keyDown(confirm, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(keep);
+    // 关闭确认层后焦点归还到触发关闭的元素
+    fireEvent.click(keep);
+    expect(screen.queryByRole('alertdialog', { name: '放弃未保存的修改？' })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(closer));
+  });
+
   it('超限就地拦截：主链加满 20 步后按钮禁用（AC-OR-19）', async () => {
     openDialog();
     await createFlow();

@@ -387,3 +387,16 @@ python3 outputs/deploy-c2-smoke/deploy_c2_smoke.py platform   # #22–27、越�
 | #27 返回 503 / 422 `connection.missing` | 连接声明的 `credential_env` 指向的变量未注入容器 | 按变量名补 env 并重启；值不写进 schema/bundle/日志 |
 | 数据 API 全部 404 | 调用方用 `X-Api-Key`（数据面不进 C7 开放面） | 用 jwt 用户态 Bearer；env 模式已退役（P5），不存在模式切换 |
 | 切模式后前端正常但数据 API 行为不符 | active release 未含数据声明 / 用了草稿态模型 | 按 P4 §6 发布含声明的新 release 并移动 pointer；草稿态不接收写入 |
+
+## 14. CSP 纵深防御（F-07，2026-12-24）
+
+`dimlu-core/nginx/default.conf` 统一注入 `Content-Security-Policy`（通过 `set $dimlu_csp` + server 与所有带 `Cache-Control` 的 location 显式 `add_header ... always`，规避 nginx `add_header` 不继承的坑）：
+
+- `default-src 'self'`、`script-src 'self'`、`object-src 'none'`、`base-uri 'self'`、`form-action 'self'`
+- `frame-ancestors 'none'`（防点击劫持）、`frame-src 'self'`（仅允许同源 `canvas-runtime.html` iframe）
+- `worker-src 'self' blob:`（Monaco workers）、`img-src 'self' data: blob:`、`font-src 'self' data:`、`connect-src 'self'`
+- `style-src 'self' 'unsafe-inline'`（首屏静态 shell 内联样式与运行时样式注入）
+
+**实测**：`nginx -t`（`nginx:1.28.0`，compose 同版本）通过；临时容器对 `/`、`/index.html`、`/canvas-runtime.html`、`/nginx-health`、`/assets/main-*.js` 五个路径均返回完整 CSP 头。门禁 `tests/csp-policy.test.ts` 3/3。
+
+**分期二（未启用）**：`require-trusted-types-for 'script'` 暂不启用——源码中 `src/materials/rich-text-view.tsx:162` 有 `template.innerHTML`（inert 解析 + allowlist 重建，唯一 DOM sink），且 Monaco/PlateJS 第三方库在真实浏览器下的 Trusted Types 兼容性尚未实测。启用前需先为 inert 解析包装 TT policy，并在真实 Chrome 验证编辑器与 Worker 无回归。不得把"未启用"写成已闭合。

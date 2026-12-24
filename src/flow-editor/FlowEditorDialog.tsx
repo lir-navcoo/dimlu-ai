@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import { Plus, X } from 'lucide-react';
 import { Button, Tip } from '../ui/primitives';
@@ -56,6 +56,41 @@ export default function FlowEditorDialog({
   const [selection, setSelection] = useState<FlowSelection | null>(null);
   const [limitMessage, setLimitMessage] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  // F-11：确认层的焦点接管（aria-modal + 移入 + Tab 循环 + 关闭归还）。
+  // 注意 prop 名为 document，DOM 需经 globalThis.document 访问。
+  const confirmLayerRef = useRef<HTMLDivElement>(null);
+  const keepEditingRef = useRef<HTMLButtonElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!confirmDiscard) return;
+    returnFocusRef.current = globalThis.document.activeElement as HTMLElement | null;
+    queueMicrotask(() => keepEditingRef.current?.focus());
+    return () => queueMicrotask(() => returnFocusRef.current?.focus());
+  }, [confirmDiscard]);
+  const onConfirmKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      setConfirmDiscard(false);
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const buttons = Array.from(
+      confirmLayerRef.current?.querySelectorAll<HTMLButtonElement>('button:not([disabled])') ?? [],
+    );
+    if (buttons.length === 0) return;
+    event.preventDefault();
+    const active = globalThis.document.activeElement;
+    const index = buttons.indexOf(active as HTMLButtonElement);
+    const next = event.shiftKey
+      ? index <= 0
+        ? buttons.length - 1
+        : index - 1
+      : index === buttons.length - 1 || index < 0
+        ? 0
+        : index + 1;
+    buttons[next]?.focus();
+  };
   // 校验上下文来自当前草稿（dimlu:dataModels / dimlu:connections 声明），随文档刷新。
   // F-06：依赖快照对象本身（publish 每次生成新的冻结 snapshot），而非 [document, payload]——
   // 文档对象不变而外部声明变化时也能重算，避免共编/声明更新后基于旧上下文校验。
@@ -289,10 +324,18 @@ export default function FlowEditorDialog({
             )}
           </div>
           {confirmDiscard && (
-            <div className="flow-discard-confirm" role="alertdialog" aria-label="放弃未保存的修改？">
-              <p>有未保存的流程编辑，关闭将丢弃。</p>
+            <div
+              ref={confirmLayerRef}
+              className="flow-discard-confirm"
+              role="alertdialog"
+              aria-modal="true"
+              aria-label="放弃未保存的修改？"
+              aria-describedby="flow-discard-confirm-desc"
+              onKeyDown={onConfirmKeyDown}
+            >
+              <p id="flow-discard-confirm-desc">有未保存的流程编辑，关闭将丢弃。</p>
               <div className="flow-editor-actions">
-                <Button onClick={() => setConfirmDiscard(false)}>继续编辑</Button>
+                <Button ref={keepEditingRef} onClick={() => setConfirmDiscard(false)}>继续编辑</Button>
                 <Button
                   variant="danger"
                   onClick={() => {
