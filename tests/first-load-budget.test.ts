@@ -6,9 +6,9 @@ import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 
 /**
- * F-02 首屏预算门禁回归：脚本必须按入口静态依赖图（含 bootstrap 的 __vite__mapDeps 预加载集）
- * 计算 gzip，而不是只查 chunk 自身大小。用合成 dist 夹具验证「chunk 自身达标但入口静态引用
- * 重 chunk」的假绿场景被检出。
+ * F-02 首屏预算门禁回归（ADR-0023 三层契约）：脚本必须按入口静态依赖图（含 bootstrap 的
+ * __vite__mapDeps 预加载集）计算 gzip，而不是只查 chunk 自身大小。用合成 dist 夹具验证
+ * 「chunk 自身达标但入口静态引用重 chunk」的假绿场景被检出；同时验证 main 组独立上限。
  */
 const SCRIPT = resolve(process.cwd(), 'scripts/check-first-load-budget.mjs');
 
@@ -29,10 +29,10 @@ function run(repo: string, strict = false) {
   return { status: r.status, text: (r.stdout || '') + (r.stderr || '') };
 }
 
-describe('首屏预算门禁（F-02）', () => {
+describe('首屏预算门禁（F-02 / ADR-0023）', () => {
   it('假绿场景：入口静态 import 的重 chunk 必须计入并在 strict 下阻断', () => {
-    // 高熵 payload（crypto 随机）确保 gzip 后仍 >180KB，模拟真实重 chunk。
-    const payload = randomBytes(220 * 1024).toString('base64');
+    // 高熵 payload（crypto 随机）确保 gzip 后仍 >500KB，模拟真实重 chunk 静态回流。
+    const payload = randomBytes(600 * 1024).toString('base64');
     const repo = fixtureRepo('<script type="module" src="/assets/main.js"></script>', {
       'main.js': 'export{m as e}from"./heavy.js";',
       'heavy.js': `export const m=${JSON.stringify(payload)};`,
@@ -40,9 +40,25 @@ describe('首屏预算门禁（F-02）', () => {
     try {
       const report = run(repo);
       expect(report.text).toContain('入口静态依赖图 2 个 JS');
+      expect(report.text).toContain('上限 500KB(gz)');
       expect(report.text).toMatch(/超限/); // 必须真实报红，不是假绿
       const strict = run(repo, true);
       expect(strict.status).toBe(1);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it('main 组独立上限 350KB：即使总图未超 500KB 也必须阻断', () => {
+    const payload = randomBytes(370 * 1024).toString('base64');
+    const repo = fixtureRepo('<script type="module" src="/assets/main.js"></script>', {
+      'main.js': `export const m=${JSON.stringify(payload)};`,
+    });
+    try {
+      const report = run(repo, true);
+      expect(report.text).toContain('上限 350KB(gz)');
+      expect(report.text).toMatch(/main 组 .* > 350KB\(gz\)/);
+      expect(report.status).toBe(1);
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
@@ -58,6 +74,7 @@ describe('首屏预算门禁（F-02）', () => {
       expect(report.text).toContain('入口静态依赖图 1 个 JS');
       expect(report.text).not.toMatch(/超限/);
       expect(report.status).toBe(0);
+      expect(run(repo, true).status).toBe(0);
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }

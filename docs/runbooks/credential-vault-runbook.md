@@ -21,6 +21,10 @@
      - 数据库备份域（密钥与密文不共备份域——共域 = 备份泄露即凭据泄露）；
      - 代码仓库 / CI 变量明文 / 日志 / IM 会话。
    - 建议至少两份独立介质，登记持有人员与变更日期。
+   - **离线封存工具**（D-05 整改，2026-12-27）：插入离线介质后执行
+     `python dimlu-core/scripts/backup/escrow-master-key.py --out <离线目录>`（加 `--all-secrets` 可一并封存签名/JWT/RustFS 密钥）；
+     工具拒绝输出到仓库或 `outputs/backup*` 密文备份域、收紧 ACL、只打印指纹不打印明文；
+     再用 `--check` 校验一致性后，手工移除历史同域副本 `outputs/backup-log/master-key-backup.env`。
 3. **配置注入**：部署环境注入 `DIMLU_C2_CREDENTIALS_MASTER_KEY`（32 字节 base64 44 字符或
    hex 64 字符）。缺失/非法 = 应用启动失败并指名字段（E18 fail-fast，不是静默降级）。
 4. **验证**：应用启动日志出现 `credential_vault_ready a256gcm key_source=env dual_key_window=false`。
