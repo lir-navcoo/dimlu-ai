@@ -132,7 +132,7 @@ flow-model.v0.1.json 顶层（extensions["dimlu:flows"] 的载荷）：
 
 | 对象 | 进 draft/revision/release/bundle？ | 理由 |
 |---|---|---|
-| 流程**JSON 声明**（`dimlu:flows` 全字段）+ **`bpmnHash`**（翻译产物 sha256） | **进**，随 bundle 签名 | 定义源随发布版本冻结：pointer 切换即声明版本可审计；`bpmnHash` 把部署物锁定到「发布时翻译过的那版」（内容寻址，C9 codeHash 同款纪律） |
+| 流程**JSON 声明**（`dimlu:flows` 全字段）+ **`flowHashes`**（`flowId → bpmnHash`，翻译产物 sha256） | **进**，随 bundle 签名 | 定义源随发布版本冻结：pointer 切换即声明版本可审计；`flowHashes` 里的 `bpmnHash` 把部署物锁定到「发布时翻译过的那版」（内容寻址，C9 codeHash 同款纪律；口径勘误见 ADR-0022） |
 | **BPMN 2.0 XML**（TS 翻译产物） | **不进 bundle JSON**（派生物，内容寻址引用） | 与 C9「代码不进 JSON」同构：BPMN 由 `bpmnHash` 引用；翻译在冻结/发布链内完成并暂存（实现批次定暂存位置），部署时与 hash 比对后交引擎 |
 | 引擎部署物（`ACT_GE_BYTEARRAY` 等） | **不进 bundle**（引擎运行期状态） | 引擎自管；`flow_deployments` 台账记录 releaseKey→deploymentId（§5.2） |
 | 执行历史 / 运行状态（`ACT_HI_*`/`ACT_RU_*`） | **永不进** | 引擎运行期状态；bundle 是不可变发布快照 |
@@ -246,7 +246,7 @@ Flowable timer start event ────→   引擎 job executor 自动到期启
 
 ### 5.2 部署与激活语义（releaseKey→deploymentId，ADR-0002 §9 恢复）
 
-- 激活（pointer 切换）：`FlowRunDeployer` 读 active bundle 的 `dimlu:flows` → 对每流程：TS 翻译产物与 `bpmnHash` 比对 → `RepositoryService.createDeployment().tenantId(tenantId)` 部署 → 台账落 `flow_deployments`。
+- 激活（pointer 切换）：`FlowRunDeployer` 读 active bundle 的 `dimlu:flows` → 对每流程：TS 翻译产物与 `bundle.flowHashes[flowId]`（即该流程 `bpmnHash`）比对 → `RepositoryService.createDeployment().tenantId(tenantId)` 部署 → 台账落 `flow_deployments`。
 - 下线：旧 release 的 flow 定义 **timer start event 的 job 取消**（旧定时流程停止触发）；旧定义**不挂起**（in-flight 实例继续按旧定义跑完——在途实例策略待拍板 §15 #A，本条为倾向值）。
 - 台账：
 
@@ -259,7 +259,7 @@ CREATE TABLE IF NOT EXISTS flow_deployments (
   flow_id       text        NOT NULL,
   deployment_id text        NOT NULL,           -- Flowable deployment id
   definition_id text        NOT NULL,           -- Flowable process definition id
-  bpmn_hash     text        NOT NULL,           -- 与 bundle 内 bpmnHash 一致
+  bpmn_hash     text        NOT NULL,           -- 与 bundle.flowHashes[flow_id] 一致（见 ADR-0022）
   created_at    timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT fk_flow_dep_app FOREIGN KEY (tenant_id, app_id) REFERENCES app (tenant_id, id)
 );

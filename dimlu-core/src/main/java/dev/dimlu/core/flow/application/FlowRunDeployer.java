@@ -18,7 +18,7 @@ import dev.dimlu.core.flow.port.FlowTranslatePort;
 /**
  * 部署与激活（P4-SPEC-ORCHESTRATION §5.2，ADR-0002 §9 恢复 + ADR-0016 #4 部署器直调）：
  * pointer 切换事务内执行——①旧 release 台账记录的 timer job 取消（裁定 A：旧版跑完+旧 timer
- * 取消，在途实例不挂起）；②新 release 流程声明 TS 翻译产物与 bundle 内 bpmnHash 内容寻址比对
+ * 取消，在途实例不挂起）；②新 release 流程声明 TS 翻译产物与 bundle.flowHashes[flowId]（即该 flow 的 bpmnHash）内容寻址比对（ADR-0022）
  * （判据②：引擎只收 TS 翻译产物，部署入口唯一）；③引擎部署（tenantId 强制）+ 台账落库
  * （同 release 重激活幂等）。任何一步失败 → 激活事务回滚（指针与部署原子）。
  */

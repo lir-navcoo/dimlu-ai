@@ -46,4 +46,18 @@ describe('F-07 CSP 纵深防御', () => {
     expect(indexHtml).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/i);
     expect(canvasRuntimeHtml).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/i);
   });
+
+  it('D-04 安全头：HSTS 仅 HTTPS 条件触发，nosniff/Referrer-Policy 全覆盖', () => {
+    expect(nginxConf).toContain('map $http_x_forwarded_proto $dimlu_xproto');
+    expect(nginxConf).toContain('map "$scheme:$dimlu_xproto" $dimlu_hsts');
+    expect(nginxConf).toContain('~^https:  "max-age=31536000; includeSubDomains"');
+    const blocks = nginxConf.split(/(?=^\s*(?:server|location)\b)/m);
+    const withCsp = blocks.filter((b) => /add_header Content-Security-Policy/.test(b));
+    expect(withCsp.length).toBeGreaterThanOrEqual(4);
+    for (const block of withCsp) {
+      expect(block).toContain('add_header Strict-Transport-Security $dimlu_hsts always;');
+      expect(block).toContain('add_header X-Content-Type-Options "nosniff" always;');
+      expect(block).toContain('add_header Referrer-Policy "strict-origin-when-cross-origin" always;');
+    }
+  });
 });

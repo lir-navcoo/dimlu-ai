@@ -33,6 +33,23 @@ LOG_FILE="$LOG_DIR/backup-$(date -u +%Y%m).log"
 
 log() { printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" >> "$LOG_FILE"; }
 
+# 失败告警通知（D-04）：配置 DIMLU_BACKUP_ALERT_WEBHOOK 时 POST JSON 到运维通道
+# （企业微信/飞书/自托管告警网关均可）；未配置则只写日志，零外部依赖。
+# 通知失败不能掩盖原备份失败（|| true），仍以原退出码结束。
+notify_failure() {
+  local reason="$1" detail="${2:-}"
+  log FAILURE "$reason stamp=$STAMP${detail:+ $detail}"
+  if [ -n "${DIMLU_BACKUP_ALERT_WEBHOOK:-}" ]; then
+    local safe_host payload
+    safe_host="$(hostname | tr -cd 'A-Za-z0-9._-')"
+    payload="$(printf '{"text":"Dimlu backup FAILURE: %s (stamp=%s, host=%s, log=%s%s)"}' \
+      "$reason" "$STAMP" "$safe_host" "$LOG_FILE" "${detail:+; $detail}")"
+    curl -fsS --max-time 5 -H 'Content-Type: application/json' \
+      -d "$payload" "$DIMLU_BACKUP_ALERT_WEBHOOK" >/dev/null 2>&1 \
+      || log WARN "alert webhook delivery failed stamp=$STAMP"
+  fi
+}
+
 # 防重入：上一轮未结束（dump 卡死/宿主机休眠恢复竞态）则本轮直接退出，不并行双跑
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
   log WARN "previous run still holding lock, skipping this round"
@@ -51,27 +68,27 @@ if docker compose exec -T postgres pg_dump -U dimlu -d dimlu -Fc > "$DUMP_FILE";
   DUMP_BYTES="$(wc -c < "$DUMP_FILE")"
 else
   rm -f "$DUMP_FILE"
-  log FAILURE "pg_dump failed stamp=$STAMP"
+  notify_failure "pg_dump failed"
   exit 1
 fi
 
 # WAL 位置记录（与 restore.sh 同源；审计/一致性比对用）
 docker compose exec -T postgres psql -U dimlu -d dimlu -Atc \
   "SELECT pg_current_wal_lsn();" > "$BACKUP_DIR/wal-$STAMP.lsn" 2>/dev/null || {
-  log FAILURE "wal lsn capture failed stamp=$STAMP"
+  notify_failure "wal lsn capture failed"
   exit 1
 }
 
 # ---- 2) PG dump 校验：magic + pg_restore --list 结构完整性（坏包不过闸）----
 DUMP_MAGIC="$(head -c 5 "$DUMP_FILE")"
 if [ "$DUMP_MAGIC" != "PGDMP" ]; then
-  log FAILURE "dump magic check failed stamp=$STAMP bytes=$DUMP_BYTES"
+  notify_failure "dump magic check failed" "bytes=$DUMP_BYTES"
   exit 1
 fi
 if ! docker compose exec -i postgres sh -ec \
       'cat > /tmp/verify.dump && pg_restore --list /tmp/verify.dump >/dev/null && rm -f /tmp/verify.dump' \
       < "$DUMP_FILE"; then
-  log FAILURE "pg_restore --list verification failed stamp=$STAMP bytes=$DUMP_BYTES"
+  notify_failure "pg_restore --list verification failed" "bytes=$DUMP_BYTES"
   exit 1
 fi
 
@@ -85,7 +102,7 @@ if MSYS_NO_PATHCONV=1 docker run --rm -v "$RUSTFS_VOL:/src:ro" postgres:16.16 ta
   tar -tzf "$RUSTFS_FILE" > "$BACKUP_DIR/rustfs-inventory-$STAMP.lst"
 else
   rm -f "$RUSTFS_FILE"
-  log FAILURE "rustfs volume tar failed stamp=$STAMP"
+  notify_failure "rustfs volume tar failed"
   exit 1
 fi
 

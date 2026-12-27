@@ -149,7 +149,9 @@ services:
         condition: service_healthy
     # 启动即用探活：jre 镜像带 bash，/dev/tcp 探 actuator 端口（镜像内无 curl/wget）
     healthcheck:
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      # D-04：HTTP 就绪探测取代纯 TCP 建连——/actuator/health 含 db/redis HealthIndicator，
+      # 非 200（503）时不 healthy，nginx 不会在依赖未就绪时提前切流。JRE 镜像无 curl，用 bash /dev/tcp。
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080; printf 'GET /actuator/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q 'HTTP/1.1 200' <&3"]
       interval: 10s
       timeout: 3s
       retries: 12

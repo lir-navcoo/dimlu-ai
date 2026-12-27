@@ -132,6 +132,7 @@ Java→node 超时为**固定值**：连接 1s / 读取 3s（P3-SPEC §7.1，AC-
 - 镜像 tag 全部锚定：nginx:1.28.0 / maven:3.9-eclipse-temurin-21 / eclipse-temurin:21-jre / node:22.23.4-slim / postgres:16.16 / redis:7.4.12 / rustfs:1.0.7。
 - dimlu-core/Dockerfile 为 multi-stage：maven 构建（依赖走 BuildKit `~/.m2` cache mount，首次构建约 40min，二次构建走缓存）→ 21-jre 运行（非 root，UID 10001）。
 - nginx healthcheck 用 `curl /nginx-health`（nginx:1.28.0 debian 版自带 curl）。
+- dimlu-core healthcheck 用 `bash /dev/tcp` 发 `GET /actuator/health` 并只认 `HTTP/1.1 200`（JRE 镜像无 curl）；Actuator 暴露 `health,info`、`show-details: never`，含 db/redis HealthIndicator，依赖未就绪时返回 503 不 healthy，nginx 不提前切流（D-04 升级，取代原纯 TCP 建连）。
 
 ### 10.2 部署步骤（本机实测顺序）
 
@@ -262,6 +263,8 @@ schtasks /Run /TN "Dimlu Scheduled Backup"                  # 手动触发一轮
 **验证记录（2026-12-14）**：手动三轮全绿（含 `FAILURE→修复→SUCCESS` 的完整失败路径观察）；保留策略以 `KEEP=2` 实测裁剪到位；inventory 与真实 bundle 数一致（冒烟发布后 20→21 对象）。QA 复验 RPO 时可直接读 `outputs/backup-log/` 时间线。
 
 **坑（本轮新登记）**：Git Bash 的 MSYS 会改写 `docker run -v` 的 `/src` 挂载参数为本地 Windows 路径 → 脚本内以 `MSYS_NO_PATHCONV=1` 前缀修复；部分 Windows 环境继承超大 env 时 xargs exec 失败 → 脚本改用 `while read` 循环。备份产物/日志已加入 `.gitignore`（`outputs/backup/`、`outputs/backup-log/`），凭据与数据零泄漏。
+
+**失败通知与新鲜度告警（D-04）**：宿主机调度环境设 `DIMLU_BACKUP_ALERT_WEBHOOK` 后，任一 FAILURE 分支统一走 `notify_failure` POST JSON 到运维通道（未配置仅写日志；通知失败记 WARN 且不掩盖原失败退出码）。新鲜度巡检 `python3 dimlu-core/scripts/backup/check-backup-freshness.py --max-age 600`（0 新鲜 / 1 断档，默认 600s = 2×RPO）。SLI/SLO、告警通道与值班动作见 `docs/runbooks/observability-bronze.md`。
 
 ### 12.2 JWT 模式落地实录（P2-SPEC §10.2 操作清单执行；P5 env 退役后为唯一模式）
 
@@ -397,6 +400,8 @@ python3 outputs/deploy-c2-smoke/deploy_c2_smoke.py platform   # #22–27、越�
 - `worker-src 'self' blob:`（Monaco workers）、`img-src 'self' data: blob:`、`font-src 'self' data:`、`connect-src 'self'`
 - `style-src 'self' 'unsafe-inline'`（首屏静态 shell 内联样式与运行时样式注入）
 
-**实测**：`nginx -t`（`nginx:1.28.0`，compose 同版本）通过；临时容器对 `/`、`/index.html`、`/canvas-runtime.html`、`/nginx-health`、`/assets/main-*.js` 五个路径均返回完整 CSP 头。门禁 `tests/csp-policy.test.ts` 3/3。
+**实测**：`nginx -t`（`nginx:1.28.0`，compose 同版本）通过；临时容器对 `/`、`/index.html`、`/canvas-runtime.html`、`/nginx-health`、`/assets/main-*.js` 五个路径均返回完整 CSP 头。门禁 `tests/csp-policy.test.ts` 4/4。
+
+**D-04 安全头与 TLS 口径**：server 与所有带 `add_header` 的 location 同时挂 `Strict-Transport-Security $dimlu_hsts always`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`。`$dimlu_hsts` 由两段 `map` 依据 `$https` / `X-Forwarded-Proto: https` 条件生成：本地 HTTP 部署为空值（nginx 跳过该头，不误导浏览器记 HSTS），经 HTTPS 或反代 TLS 终止时下发 `max-age=31536000; includeSubDomains`。**本栈 nginx 仅监听 80，生产 TLS 终止须由前置 LB/反代承担并正确透传 `X-Forwarded-Proto`**；实测 HTTP 无 HSTS、带 `X-Forwarded-Proto: https` 有 HSTS，`/index.html` 与 `/nginx-health` 均符合。
 
 **分期二（未启用）**：`require-trusted-types-for 'script'` 暂不启用——源码中 `src/materials/rich-text-view.tsx:162` 有 `template.innerHTML`（inert 解析 + allowlist 重建，唯一 DOM sink），且 Monaco/PlateJS 第三方库在真实浏览器下的 Trusted Types 兼容性尚未实测。启用前需先为 inert 解析包装 TT policy，并在真实 Chrome 验证编辑器与 Worker 无回归。不得把"未启用"写成已闭合。

@@ -97,6 +97,33 @@ def case_g15():
         shutil.rmtree(repo, ignore_errors=True)
 
 
+def case_g08():
+    """G08 与 P1-SPEC 锁定图标库（lucide-react）双向对齐：
+    纯 Lucide 零命中；混用 RemixIcon / Heroicons 必须命中。
+    """
+    def probe(extra: str):
+        d = Path(tempfile.mkdtemp())
+        try:
+            (d / "src").mkdir()
+            for i in range(3):
+                # 本地相对路径组件名含 Icon 不得误判为第三方图标包
+                local = "import { MaterialIcon } from '../ui/MaterialIcon';\n" if i == 0 else ""
+                (d / "src" / f"m{i}.tsx").write_text(
+                    local + "import { Beaker } from 'lucide-react';\nexport const M%d = Beaker;\n" % i,
+                    encoding="utf-8")
+            if extra:
+                (d / "src" / "mixed.tsx").write_text(extra, encoding="utf-8")
+            hits, _ = run(d)
+            return "G08" in hits
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    lucide_ok = not probe("")
+    remix_caught = probe("import { RiHomeLine } from 'remixicon/react';\nexport default RiHomeLine;\n")
+    hero_caught = probe("import { HomeIcon } from '@heroicons/react/24/solid';\nexport default HomeIcon;\n")
+    return lucide_ok, remix_caught, hero_caught
+
+
 def run(root: Path):
     r = subprocess.run([sys.executable, str(GATES), "--root", str(root), "--json"],
                        capture_output=True, text=True, timeout=180)
@@ -157,6 +184,18 @@ def main(argv):
                 rows.append((gid, "MISS",
                              f"小改动不报={'是' if small_ok else '否'}，"
                              f"大改动必报={'是' if big_ok else '否'}"))
+                fail += 1
+            continue
+        if gid == "G08":
+            lucide_ok, remix_caught, hero_caught = case_g08()
+            if lucide_ok and remix_caught and hero_caught:
+                rows.append((gid, "OK", "纯 lucide-react 0 命中 / 混用 RemixIcon、Heroicons 必报"))
+                ok += 1
+            else:
+                rows.append((gid, "MISS",
+                             f"纯 Lucide 不报={'是' if lucide_ok else '否'}，"
+                             f"RemixIcon 命中={'是' if remix_caught else '否'}，"
+                             f"Heroicons 命中={'是' if hero_caught else '否'}"))
                 fail += 1
             continue
         got = case(gid)

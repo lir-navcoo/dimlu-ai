@@ -1860,7 +1860,48 @@ components:
                   createdAt: { type: string, format: date-time }
     SignedBundle:
       type: object
-      description: 签名 bundle 原文（irFormat/ir/schemaHash/diagnostics/signature/keyId；结构经 CanonicalJson 定版）
+      description: >-
+        签名 bundle 原文（BundleBuilder.toJson 定版；CanonicalJson 规范内容字段并计算
+        bundle_key 与 signature，signature 与 key_id 不参与内容哈希；flowHashes 仅在含流程声明时出现）。
+      required:
+        - bundleVersion
+        - irFormat
+        - ir
+        - schemaHash
+        - compilerVersion
+        - diagnosticsDigest
+        - diagnostics
+        - capabilities
+        - signature
+        - key_id
+      properties:
+        bundleVersion: { type: integer, enum: [1] }
+        irFormat: { type: string }
+        ir:
+          type: object
+          description: 应用文档 IR（含 extensions["dimlu:flows"] JSON 声明；不含 BPMN XML/凭据/业务数据行）
+        schemaHash: { type: string }
+        compilerVersion: { type: string }
+        diagnosticsDigest: { type: string }
+        diagnostics:
+          type: array
+          items:
+            type: object
+            properties:
+              path: { type: string }
+              code: { type: string }
+              message: { type: string }
+        capabilities:
+          type: array
+          items: { type: string }
+        flowHashes:
+          type: object
+          description: >-
+            C3 内容字段：flowId → bpmnHash（TS 翻译产物 sha256），参与 bundle_key 与签名；
+            无流程声明时省略；与 flow_deployments.bpmn_hash 一致。
+          additionalProperties: { type: string, pattern: "^[0-9a-f]{64}$" }
+        signature: { type: string, description: HMAC-SHA256 over CanonicalJson(unsigned content fields) }
+        key_id: { type: string, description: 签名密钥 kid（缺失/空按 legacy-v1 归一化） }
 
     RoleClaim:
       type: string

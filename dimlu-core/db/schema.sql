@@ -371,7 +371,7 @@ CREATE TABLE IF NOT EXISTS flow_deployments (
     flow_id       text        NOT NULL,
     deployment_id text        NOT NULL,           -- Flowable deployment id
     definition_id text        NOT NULL,           -- Flowable process definition id
-    bpmn_hash     text        NOT NULL,           -- 与 bundle 内 bpmnHash 一致
+    bpmn_hash     text        NOT NULL,           -- 与 bundle.flowHashes[flow_id]（即该 flow 的 bpmnHash）一致，见 ADR-0022
     created_at    timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT fk_flow_dep_app FOREIGN KEY (tenant_id, app_id) REFERENCES app (tenant_id, id)
 );

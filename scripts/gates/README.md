@@ -65,7 +65,7 @@ python3 scripts/gates/gates.py --root ../app
 | G05 | 双主题定义 | 有 `:root` 变量但无暗色块 |
 | G06 | 字号种类 | 单文件 >5 种 |
 | G07 | 圆角越界 | 不在 R4/8/12/16/20/28 |
-| G08 | 图标库混用 | >1 个图标库 |
+| G08 | 图标库锁定（lucide-react，P1-SPEC AC-24） | 非 lucide-react 图标包或混用第二套 |
 | G09 | 浮层未 portal | `role=dialog` 但无 portal/Teleport |
 | G10 | 测试反作弊 | `it.skip/only`、`xit`、`fit` |
 | G11 | 按文件覆盖率 | 读 coverage-summary.json，低于阈值 |

@@ -38,8 +38,8 @@ DEFAULTS = {
     "colorAllowFiles": ["token", "theme", "palette", "globals", "base", "variables", "tailwind.config"],
     "coverageFile": "coverage/coverage-summary.json",
     "coverageMin": 60,
-    # 图标库白名单：只认 RemixIcon。不维护黑名单——新图标库每天都在冒出来。
-    "iconAllowImport": ["remixicon", "@remixicon/"],
+    # 图标库白名单：只认 lucide-react（P1-SPEC §技术栈/AC-24 锁定）。不维护黑名单——新图标库每天都在冒出来。
+    "iconAllowImport": ["lucide-react"],
 }
 
 EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F]")
@@ -245,7 +245,7 @@ def g07_radius(ctx):
     return out
 
 
-REMIX_CLASS = re.compile(r"\bri-[a-z0-9][a-z0-9-]*")
+LUCIDE_MARK = re.compile(r"(?i)\blucide-react\b|\bdata-lucide\b")
 
 
 IMPORT_RE = re.compile(r"""(?:from|require\s*\()\s*['"]([^'"]+)['"]""")
@@ -255,31 +255,34 @@ ICONISH = re.compile(r"(?i)(icon|lucide|heroicon|phosphor|tabler|feather|fontawe
 
 
 def g08_icons(ctx):
-    """图标库白名单：只允许 RemixIcon。
+    """图标库白名单：只允许 lucide-react（P1-SPEC §技术栈 / AC-24）。
 
     不列黑名单的理由：新图标库天天出，黑名单永远滞后。
-    做法是「凡是长得像图标包的 import，只准是 remixicon」——
-    这样 Lucide、Heroicons、以后出现的任何库，都会被同一条规则挡住。
+    做法是「凡是长得像图标包的 import，只准是 lucide-react」——
+    这样 Heroicons、RemixIcon、以后出现的任何库，都会被同一条规则挡住。
     """
     out = []
     used_primary = False
     for p in ctx.files:
         txt = ctx.text(p)
         low = txt.lower()
-        if REMIX_CLASS.search(low) or any(k in low for k in ctx.cfg["iconAllowImport"]):
+        if LUCIDE_MARK.search(low) or any(k in low for k in ctx.cfg["iconAllowImport"]):
             used_primary = True
         for mm in IMPORT_RE.finditer(txt):
             mod = mm.group(1)
+            # 相对/绝对路径是本地模块（如 ../ui/MaterialIcon），不是第三方图标包
+            if mod.startswith((".", "/")):
+                continue
             if not ICONISH.search(mod):
                 continue
             if any(mod.lower().startswith(a) for a in ctx.cfg["iconAllowImport"]):
                 continue
             line = txt.count("\n", 0, mm.start()) + 1
             out.append(hit(ctx.rel(p), line,
-                           f"图标包 {mod} 不在白名单——只允许 remixicon / @remixicon"))
+                           f"图标包 {mod} 不在白名单——只允许 lucide-react"))
 
     if not used_primary and len(ctx.files) >= 3:
-        out.append(hit("(project)", 0, "未见 RemixIcon 使用痕迹（ri-* 类名 或 @remixicon 包）"))
+        out.append(hit("(project)", 0, "未见 lucide-react 使用痕迹（lucide-react 包或 data-lucide 属性）"))
     return out
 
 
@@ -554,7 +557,7 @@ GATES = [
     ("G05", "双主题定义", g05_dual_theme),
     ("G06", "字号种类（单文件）", g06_fontsize),
     ("G07", "圆角越界", g07_radius),
-    ("G08", "图标库锁定（RemixIcon）", g08_icons),
+    ("G08", "图标库锁定（lucide-react）", g08_icons),
     ("G09", "浮层未 portal", g09_overlay),
     ("G10", "测试反作弊", g10_tests),
     ("G11", "按文件覆盖率", g11_coverage),
