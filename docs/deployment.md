@@ -405,3 +405,14 @@ python3 outputs/deploy-c2-smoke/deploy_c2_smoke.py platform   # #22–27、越�
 **D-04 安全头与 TLS 口径**：server 与所有带 `add_header` 的 location 同时挂 `Strict-Transport-Security $dimlu_hsts always`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`。`$dimlu_hsts` 由两段 `map` 依据 `$https` / `X-Forwarded-Proto: https` 条件生成：本地 HTTP 部署为空值（nginx 跳过该头，不误导浏览器记 HSTS），经 HTTPS 或反代 TLS 终止时下发 `max-age=31536000; includeSubDomains`。**本栈 nginx 仅监听 80，生产 TLS 终止须由前置 LB/反代承担并正确透传 `X-Forwarded-Proto`**；实测 HTTP 无 HSTS、带 `X-Forwarded-Proto: https` 有 HSTS，`/index.html` 与 `/nginx-health` 均符合。
 
 **分期二（未启用）**：`require-trusted-types-for 'script'` 暂不启用——源码中 `src/materials/rich-text-view.tsx:162` 有 `template.innerHTML`（inert 解析 + allowlist 重建，唯一 DOM sink），且 Monaco/PlateJS 第三方库在真实浏览器下的 Trusted Types 兼容性尚未实测。启用前需先为 inert 解析包装 TT policy，并在真实 Chrome 验证编辑器与 Worker 无回归。不得把"未启用"写成已闭合。
+
+## 15. CI 门禁矩阵（消假绿收尾，2026-12-28）
+
+`push`/`PR` 到 `main` 时 GitHub Actions 跑两条工作流，任一失败即阻断合入：
+
+| 工作流 | 检查项 |
+|---|---|
+| `.github/workflows/ci.yml` | 后端 `mvn -B -ntp -f dimlu-core/pom.xml test`；前端 `npm ci` → `npm run build`（含 tsc 与三层首屏预算）→ `npm run gate:first-load` → `npm test`；工程门禁 P0 38 条 + E 双基线自检 38/38 + G 双基线自检 21/21 + RBAC 单点检查 |
+| `.github/workflows/e2e.yml` | 自包含隔离栈（一次性 PG/Redis/RustFS/compiler/core）+ 真库冒烟 19 checks（含 A-2 deadletter→failed、at-most-once） |
+
+**边界**：`scripts/gates/gates.py --root .` 是设计门禁双基线自检工具（测试夹具内含 emoji/反例），不作为真实仓库门禁；真实仓库门禁以 `gates_engineering.py --min-sev P0` 与 G 自检为准。P0-2 备份调度注册与 D-05 离线密钥封存为用户本机动作，不在 CI 覆盖范围。

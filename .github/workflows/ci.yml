@@ -1,0 +1,63 @@
+name: 静态门禁与全量测试
+
+# GLOBAL-REVIEW 消假绿收尾：此前 CI 仅跑真库 E2E（e2e.yml），后端单测、前端构建/
+# 首屏预算、工程门禁与自检均只在本地执行，无法阻止带缺陷代码合入 main。
+# 本工作流把已验收的全部静态门禁接入 push/PR，任一失败即阻断。
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  backend:
+    name: 后端全量测试
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: dimlu-core/pom.xml
+      - name: Maven 全量单测
+        run: mvn -B -ntp -f dimlu-core/pom.xml test
+
+  frontend:
+    name: 前端构建 / 首屏预算 / 全量单测
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.4'
+          cache: npm
+      - run: npm ci
+      - name: 构建 + 三层首屏预算门禁（ADR-0023）
+        run: |
+          npm run build
+          npm run gate:first-load
+      - name: 前端全量单测
+        run: npm test
+
+  gates:
+    name: 工程门禁与自检
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: P0 工程门禁 38 条（真实仓库）
+        run: python3 scripts/gates/gates_engineering.py --root . --min-sev P0 --compact
+      - name: E 规则双基线自检 38/38
+        run: python3 scripts/gates/eng_selftest.py
+      - name: G 规则双基线自检 21/21
+        run: python3 scripts/gates/gates_selftest.py
+      - name: RBAC 单点检查
+        run: python3 dimlu-core/scripts/check-rbac-single-point.py --root dimlu-core

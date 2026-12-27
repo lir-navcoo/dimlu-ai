@@ -29,6 +29,7 @@
 | 备份 RPO/RTO / 主密钥 / 健康检查 / TLS | `docs/deployment.md`、`docs/runbooks/credential-vault-runbook.md`、`docs/runbooks/observability-bronze.md`、`outputs/global-review/REMEDIATION-20261220.md`（P0-2 / D-05 / D-04） |
 | SLI/SLO / 告警 / 备份新鲜度 / 失败通知 | `docs/runbooks/observability-bronze.md`、`dimlu-core/scripts/backup/check-backup-freshness.py`、`dimlu-core/scripts/backup/scheduled-backup.sh` |
 | “页面保存丢编辑” / “懒加载没生效” / “门禁假绿假红” | `outputs/global-review/frontend-review.md`、`backend-review.md`、`qa-review.md` |
+| CI / 门禁矩阵 / 发布前检查 | `.github/workflows/ci.yml`、`.github/workflows/e2e.yml`、`docs/deployment.md` §15 |
 
 ## 三、新增内容登记规则
 
