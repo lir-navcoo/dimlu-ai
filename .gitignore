@@ -17,6 +17,23 @@ __pycache__/
 # Scheduled backup artifacts and logs (R-1, 2026-12-14): local-only, never commit
 outputs/backup/
 outputs/backup-log/
+
+# 本地构建/浏览器验证产物（outputs/ 4G+、evidence/ 60M+）：默认不入库，
+# 仅放行文本评审证据（全局评审 / 竞品差距 / QA 报告），避免 git add -A 误吸海量二进制。
+/outputs/*
+!/outputs/*/
+/outputs/*/*
+!/outputs/*.md
+!/outputs/*/QA-REPORT.md
+!/outputs/*/*-REPORT.md
+!/outputs/global-review/*.md
+!/outputs/gap-analysis/*.md
+/evidence/*
+!/evidence/*/
+/evidence/*/*
+!/evidence/*/*.md
+!/evidence/*/*/*-REPORT.md
+/dist-p1-verify-*/
 # flow-model schema 构建期同步副本：唯一签发文件在 dimlu-core 资源侧，禁止手工编辑本副本
 src/flow-editor/__generated__/
 

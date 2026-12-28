@@ -2,7 +2,7 @@
 
 - 更新日期：2026-12-28
 - 当前阶段：P2–P6 能力补齐 + 全局评审整改已完成主要代码项；生产放行 **NO-GO**（仅剩用户侧 P0-2 调度注册与 D-05 离线封存）。
-- 模式：系统模式 | 小组档（本轮：推送 `9ed17ca`/`8479274` + CI 静态门禁矩阵补齐）
+- 模式：系统模式 | 小组档（本轮：真库 E2E 覆盖面扩展到 C4/C5/C6/C7 + 隔离栈端口加固）
 - 目标：打通「搭一页 → 存到后端 → 发布 → 打开 workbench 看到恰好那一版」，并对标低代码平台补齐业务能力
 
 ## 当前进展（2026-12-23）
@@ -14,7 +14,8 @@
 - **2026-12-27 契约与门禁真实性收口批（未提交）**：G08 图标库锁 lucide-react 对齐 P1-SPEC AC-24（消除 RemixIcon 假红 + 3 处本地 `MaterialIcon` 误判，双向自检夹具）；`docs/api/openapi.yaml` SignedBundle 空 schema 补 11 字段 + 新增 `SignedBundleOpenApiContractTest` 2 例防漂移；新建勘误 `ADR-0022-flowhashes-contract-errata.md` 统一 `bundle.flowHashes[flowId]` 口径并修 spec/schema/Java 注释；core healthcheck 升为 HTTP `/actuator/health` 200 探测；补根目录 `ROUTER.md`。验证：后端 307/307、前端 213 文件 2737/2737（0 pending，首轮 3 项负载偶发超时，独占复跑全绿）、tsc/build EXIT=0、P0 0/38 + E 38/38 + G 21/21、RBAC OK。
 - **2026-12-27 D-04 部署可靠性与故障可观测批（未提交）**：`scheduled-backup.sh` 全失败分支统一 `notify_failure` + 可选 `DIMLU_BACKUP_ALERT_WEBHOOK` JSON 告警（投递失败不掩盖原失败）；新增 `check-backup-freshness.py`（.last-success + 最新产物 mtime，默认 600s=2×RPO，exit 0/1）；nginx 条件 HSTS（仅 HTTPS / X-Forwarded-Proto）+ nosniff + Referrer-Policy，实测 HTTP 无 HSTS、HTTPS 转发有 HSTS；新增 `docs/runbooks/observability-bronze.md` SLI/SLO 与值班动作。验证：后端 307/307、前端 214 文件 2743/2743、build EXIT=0、P0 0/38 + E 38/38 + G 21/21、nginx -t 通过。当前备份新鲜度实测 ALERT（上次成功距今约 7.8 天，符合 P0-2 调度未注册的预期，非脚本误报）。
 - **2026-12-27 方案 C 首屏预算契约重签 + D-05 离线封存工具**：主理人授权方案 C，新建 `ADR-0023-first-load-budget-contract.md`（旧 180KB 退役，三层契约 main ≤350KB + 入口静态图 ≤500KB + lazy 独立 ≤250KB），`check-first-load-budget.mjs` 与 `tests/first-load-budget.test.ts` 同步（4/4，真实 dist 342.2 / 494.1KB，`--strict` EXIT=0）；新增 `dimlu-core/scripts/backup/escrow-master-key.py` 并登记 `credential-vault-runbook.md` §0.2。两批（`9ed17ca`、`8479274`）已于 2026-12-28 推送 main。
-- **2026-12-28 CI 门禁矩阵补齐**：新增 `.github/workflows/ci.yml`（后端 Maven 全量、前端 `npm ci` + build/三层预算 + 全量单测、P0 工程门禁 38 + E/G 双基线自检 + RBAC 单点），补齐此前 CI 只跑真库 E2E 的假绿缺口；登记进 `docs/deployment.md` §15 与 `ROUTER.md`。
+- **2026-12-28 CI 门禁矩阵补齐**：新增 `.github/workflows/ci.yml`（后端 Maven 全量、前端 `npm ci` + build/三层预算 + 全量单测、P0 工程门禁 38 + E/G 双基线自检 + RBAC 单点），补齐此前 CI 只跑真库 E2E 的假绿缺口；登记进 `docs/deployment.md` §15 与 `ROUTER.md`。提交 `1b3076b` 已推送。
+- **2026-12-28 真库 E2E 覆盖扩展（未提交）**：`scripts/e2e/live-smoke.mjs` 从 19 checks 扩到 **33 checks**，新增 C6 导出（`X-Dimlu-Export-Total` 与 CSV 行数一致 + 中文行值）、C4 membership、C7 含写开放 API（key 读/写、数据面/连接面/授权面 404 隐藏、Bearer+X-Api-Key 400、吊销 401）、C5 加密列（`credentialSource=encrypted` 且不回明文）；`scripts/e2e/run-e2e.sh` 动态探测 hook 端口 + 唯一网络名 + `E2E_PREFIX`，规避 Windows Hyper-V 保留端口与残留网络。隔离栈实测 **33/33、EXIT=0**；登记 `docs/deployment.md` §15。
 
 ## 待决策（每条带推荐项）
 

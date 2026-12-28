@@ -10,9 +10,15 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CORE="$ROOT/dimlu-core"
 COMP="$ROOT/dimlu-compiler"
 E2E_PORT_BACKEND="${E2E_PORT_BACKEND:-55935}"
-E2E_PORT_HOOK="${E2E_PORT_HOOK:-55441}"
-NET="dimlu-e2e-net"
-PREFIX="dimlu-e2e"
+# hook 端口动态探测：Windows Hyper-V 随机保留 TCP 端口段，硬编码端口会命中 EACCES
+# （实测 55405–55504 被排除）；TIME_WAIT 也会让固定端口 EADDRINUSE。探测到的空闲端口
+# 同时传给 core 容器（HOOK 地址写入 flowDoc）与 live-smoke.mjs，CI(Linux) 同样适用。
+if [ -z "${E2E_PORT_HOOK:-}" ]; then
+  E2E_PORT_HOOK="$(node -e "const s=require('net').createServer();s.listen(0,'0.0.0.0',()=>{console.log(s.address().port);s.close();})")"
+fi
+PREFIX="${E2E_PREFIX:-dimlu-e2e}"
+# 每次运行用唯一网络名，避免 Docker Desktop 偶发残留同名网络导致 create 失败（且支持并发隔离栈）
+NET="${E2E_NET:-${PREFIX}-net-$$}"
 PW='E2eTestAdmin!2026'
 
 cleanup() {

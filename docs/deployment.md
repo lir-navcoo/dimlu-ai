@@ -413,6 +413,8 @@ python3 outputs/deploy-c2-smoke/deploy_c2_smoke.py platform   # #22–27、越�
 | 工作流 | 检查项 |
 |---|---|
 | `.github/workflows/ci.yml` | 后端 `mvn -B -ntp -f dimlu-core/pom.xml test`；前端 `npm ci` → `npm run build`（含 tsc 与三层首屏预算）→ `npm run gate:first-load` → `npm test`；工程门禁 P0 38 条 + E 双基线自检 38/38 + G 双基线自检 21/21 + RBAC 单点检查 |
-| `.github/workflows/e2e.yml` | 自包含隔离栈（一次性 PG/Redis/RustFS/compiler/core）+ 真库冒烟 19 checks（含 A-2 deadletter→failed、at-most-once） |
+| `.github/workflows/e2e.yml` | 自包含隔离栈（一次性 PG/Redis/RustFS/compiler/core）+ 真库冒烟 **33 checks**（核心发布/数据行 CRUD、C6 CSV 导出与 total 头核对、C4 membership、C7 含写开放 API/404 隐藏/双凭据 400/吊销 401、C5 加密列不回明文、A-2 deadletter→failed 与 at-most-once） |
+
+**本机跑 E2E 的 Windows 坑**：Hyper-V 会随机保留 TCP 端口段（本机实测 `55405–55504`，固定 hook 端口 55441/45678 分别命中 `EACCES` / `TIME_WAIT EADDRINUSE`）。`scripts/e2e/run-e2e.sh` 已改为动态探测空闲 hook 端口、每次运行唯一网络名（`$PREFIX-net-$$`），并支持 `E2E_PREFIX` / `E2E_PORT_HOOK` / `E2E_PORT_BACKEND` 覆盖。`docker build` 在 Docker Desktop 无 HTTPS 代理时会回退本地已有镜像，排障可用 `E2E_SKIP_BUILD=1` 跳过重建。
 
 **边界**：`scripts/gates/gates.py --root .` 是设计门禁双基线自检工具（测试夹具内含 emoji/反例），不作为真实仓库门禁；真实仓库门禁以 `gates_engineering.py --min-sev P0` 与 G 自检为准。P0-2 备份调度注册与 D-05 离线密钥封存为用户本机动作，不在 CI 覆盖范围。

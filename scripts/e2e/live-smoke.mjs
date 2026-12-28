@@ -1,8 +1,10 @@
 // 真库 E2E 门禁（GLOBAL-REVIEW F-P1-1 / F-P1-7）：连接一个已运行的 Dimlu 栈，
 // 在真 PostgreSQL + 真 Flowable 引擎上冒烟：
 //   ① 核心链路：建 app → draft → revision → release → pointer → 数据行 CRUD（mapper 映射 + 事务副作用落库）
+//   ①b C6 服务端 CSV 导出 + C4 应用 membership + C7 含写开放 API（X-Api-Key 开放面/隐藏面/吊销）
 //   ② A-2 收敛：发布含失败 notifyWebhook 的 flow → 手动触发 → deadletter → 等扫描收敛 →
 //      run.state=failed + lastError 可见 + status=failed 查询可达 + at-most-once 不受影响
+//      + C5 加密列（credential_cipher 落库、视图只暴露 encrypted 不回明文）
 // 用法：E2E_BASE=http://127.0.0.1:PORT E2E_PW=<seed 明文> node scripts/e2e/live-smoke.mjs
 // 凭据：seed 用户 e2e-admin（见 seed-e2e-users.sql）；明文只经环境变量，不入 git/日志。
 // 退出码：0 全过；1 任一 FAIL。只读 hook server 监听回环，结束自动关闭。
@@ -11,7 +13,7 @@ import http from 'node:http';
 const BASE = (process.env.E2E_BASE || 'http://127.0.0.1:55435').replace(/\/$/, '');
 const USER = process.env.E2E_USER || 'e2e-admin';
 const PW = process.env.E2E_PW || 'E2eTestAdmin!2026';
-const HOOK_PORT = Number(process.env.E2E_HOOK_PORT || 55441);
+const HOOK_PORT = Number(process.env.E2E_HOOK_PORT || 45678);
 const CONVERGE_TIMEOUT_MS = Number(process.env.E2E_CONVERGE_TIMEOUT_MS || 45000); // 扫描 30s + 余量
 
 let failures = 0, checks = 0;
@@ -26,8 +28,11 @@ async function req(method, p, { token, body, headers = {} } = {}) {
   if (body !== undefined) h['Content-Type'] = 'application/json';
   if (token) h['Authorization'] = `Bearer ${token}`;
   const r = await fetch(BASE + p, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
-  let j = null; try { j = await r.json(); } catch {}
-  return { status: r.status, body: j, text: j ? JSON.stringify(j) : await r.text().catch(() => '') };
+  const respHeaders = Object.fromEntries([...r.headers.entries()]);
+  // Body 只能消费一次：先读文本再按需 JSON.parse，确保 CSV 等非 JSON 响应（C6 导出）不丢正文。
+  const raw = await r.text().catch(() => '');
+  let j = null; try { j = JSON.parse(raw); } catch {}
+  return { status: r.status, body: j, headers: respHeaders, text: raw };
 }
 
 // 本地 hook：/hooks/fail 必 500（驱动 deadletter）；/hooks/ok 200。记录 POST 次数验证 at-most-once。
@@ -107,6 +112,49 @@ try {
   check('getRow 200 且读回修改（数据一致）',
     got.status === 200 && got.body.data?.data?.name === 'E2E行改', `${got.status} ${got.text.slice(0, 160)}`);
 
+  // ---- ①b C6 服务端 CSV 导出 + C4 membership + C7 含写开放 API ----
+  const exported = await req('GET', `/api/v1/apps/${A}/data/orders/export`, { token: TOKEN });
+  const totalHeader = Number(exported.headers['x-dimlu-export-total']);
+  const csvLines = String(exported.text || '').split(/\r?\n/).filter((l) => l.trim());
+  check('C6 导出 200 且 text/csv',
+    exported.status === 200 && String(exported.headers['content-type'] || '').includes('text/csv'),
+    `${exported.status} ${exported.headers['content-type']} ${exported.text.slice(0, 160)}`);
+  check('C6 X-Dimlu-Export-Total 与 CSV 数据行数一致（无截断）',
+    Number.isInteger(totalHeader) && totalHeader >= 1 && csvLines.length - 1 === totalHeader,
+    `total=${totalHeader} lines=${csvLines.length} csv=${exported.text.slice(0, 160)}`);
+  check('C6 CSV 含已落库中文行值',
+    exported.text.includes('E2E行改'), exported.text.slice(0, 200));
+
+  const members = await req('GET', `/api/v1/apps/${A}/members`, { token: TOKEN });
+  check('C4 membership 列表 200 且 items 为数组',
+    members.status === 200 && Array.isArray(members.body.data?.items),
+    `${members.status} ${members.text.slice(0, 160)}`);
+
+  const keyRes = await req('POST', '/api/v1/api-keys', { token: TOKEN, body: { name: 'e2e-open-' + Date.now() } });
+  check('C7 创建 API Key 201（明文仅此一次返回）',
+    keyRes.status === 201 && !!keyRes.body.data?.key && !!keyRes.body.data?.id,
+    `${keyRes.status} ${keyRes.text.slice(0, 160)}`);
+  const API_KEY = keyRes.body.data?.key;
+  const KEY_ID = keyRes.body.data?.id;
+  const keyRead = await req('GET', '/api/v1/apps', { headers: { 'X-Api-Key': API_KEY } });
+  check('C7 key 态读开放面 200', keyRead.status === 200, `${keyRead.status} ${keyRead.text.slice(0, 160)}`);
+  const keyWrite = await req('POST', '/api/v1/apps', {
+    headers: { 'X-Api-Key': API_KEY }, body: { appKey: appKey + '_open', title: 'E2E OpenAPI' },
+  });
+  check('C7 key 态含写开放面 201', keyWrite.status === 201, `${keyWrite.status} ${keyWrite.text.slice(0, 160)}`);
+  const keyData = await req('GET', `/api/v1/apps/${A}/data/orders`, { headers: { 'X-Api-Key': API_KEY } });
+  check('C7 数据面不进开放面（404 隐藏）', keyData.status === 404, `${keyData.status} ${keyData.text.slice(0, 120)}`);
+  const keyAdmin = await req('GET', `/api/v1/apps/${A}/connections`, { headers: { 'X-Api-Key': API_KEY } });
+  check('C7 连接管理面不进开放面（404 隐藏）', keyAdmin.status === 404, `${keyAdmin.status} ${keyAdmin.text.slice(0, 120)}`);
+  const keyMembers = await req('GET', `/api/v1/apps/${A}/members`, { headers: { 'X-Api-Key': API_KEY } });
+  check('C7 授权管理面不进开放面（404 隐藏）', keyMembers.status === 404, `${keyMembers.status} ${keyMembers.text.slice(0, 120)}`);
+  const mixed = await req('GET', '/api/v1/apps', { token: TOKEN, headers: { 'X-Api-Key': API_KEY } });
+  check('C7 Bearer 与 X-Api-Key 同现 400', mixed.status === 400, `${mixed.status} ${mixed.text.slice(0, 120)}`);
+  const revoked = await req('DELETE', `/api/v1/api-keys/${KEY_ID}`, { token: TOKEN });
+  check('C7 吊销 API Key 200', revoked.status === 200, `${revoked.status} ${revoked.text.slice(0, 120)}`);
+  const keyAfter = await req('GET', '/api/v1/apps', { headers: { 'X-Api-Key': API_KEY } });
+  check('C7 已吊销 key 401（不再放行）', keyAfter.status === 401, `${keyAfter.status} ${keyAfter.text.slice(0, 120)}`);
+
   // ---- ② A-2 收敛冒烟（需 node 编译模式：含 flow 声明的 release 才能激活）----
   const appFlow = await req('POST', '/api/v1/apps', { token: TOKEN, body: { appKey: appKey + '_flow', title: 'E2E Live Flow' } });
   const F = appFlow.body.data?.appId;
@@ -116,6 +164,12 @@ try {
   } });
   check('建加密连接 201', conn.status === 201, `${conn.status} ${conn.text.slice(0, 160)}`);
   const connId = conn.body.data?.id;
+  const connList = await req('GET', `/api/v1/apps/${F}/connections`, { token: TOKEN });
+  const connView = (connList.body.data?.items ?? []).find((c) => c.id === connId);
+  check('C5 加密列：credentialSource=encrypted 且列表不回明文凭据',
+    connList.status === 200 && connView?.credentialSource === 'encrypted'
+      && !connList.text.includes('e2e-hook-secret'),
+    `${connList.status} ${connList.text.slice(0, 200)}`);
   const flowDoc = {
     schema: {
       schemaVersion: '0.1.0', id: 'e2e-live-flow', title: 'E2E Live Flow', entryPageId: 'p1',
