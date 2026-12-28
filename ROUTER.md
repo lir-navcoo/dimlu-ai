@@ -30,7 +30,7 @@
 | SLI/SLO / 告警 / 备份新鲜度 / 失败通知 | `docs/runbooks/observability-bronze.md`、`dimlu-core/scripts/backup/check-backup-freshness.py`、`dimlu-core/scripts/backup/scheduled-backup.sh` |
 | “页面保存丢编辑” / “懒加载没生效” / “门禁假绿假红” | `outputs/global-review/frontend-review.md`、`backend-review.md`、`qa-review.md` |
 | CI / 门禁矩阵 / 发布前检查 | `.github/workflows/ci.yml`、`.github/workflows/e2e.yml`、`docs/deployment.md` §15 |
-| ADR 决策链 / 依赖版本锚定 / 审计证据 | `docs/decisions/ADR-0007-spring-cloud-bom-lock.md`、`docs/decisions/ADR-0020..0023`、`outputs/global-review/`、`evidence/p1/QA-REPORT.md` |
+| ADR 决策链 / 依赖版本锚定 / 审计证据 / 商业化放行 | `docs/decisions/ADR-0007-spring-cloud-bom-lock.md`、`docs/decisions/ADR-0020..0023`、`outputs/global-review/COMMERCIAL-READINESS-20261228.md`、`outputs/global-review/`、`evidence/p1/QA-REPORT.md` | 生产放行条件以 `COMMERCIAL-READINESS-20261228.md` §四为准 |
 
 ## 三、新增内容登记规则
 
