@@ -25,7 +25,7 @@
 | 扩展 / SDK / descriptor / AST 策略 | `docs/specs/P4-SPEC-EXTENSIBILITY.md`、`ADR-0012/0013/0014`、`docs/extension-guide.md` |
 | RBAC / 应用 membership / 共编 | `docs/specs/P4-SPEC-RBAC.md`、`ADR-0017-rbac-tenant-level-roles.md`、`dimlu-core/scripts/check-rbac-single-point.py` |
 | 集成 / Webhook 入站 / 连接管理 / O1–O4 advisory | `docs/specs/P4-SPEC-INTEGRATION.md`（§16.4 A-1/A-2、§16.6 O1–O4） |
-| 控制台 / 首屏预算 / CSP / 懒加载 | `docs/specs/P4-SPEC-CONSOLE.md`、`ADR-0023-first-load-budget-contract.md`、`outputs/global-review/FIRST-LOAD-FEASIBILITY-20261221.md`、`scripts/check-first-load-budget.mjs` | 预算口径以 ADR-0023 三层契约为准（旧 180KB 退役） |
+| 控制台 / 首屏预算 / CSP / Trusted Types / 懒加载 | `docs/specs/P4-SPEC-CONSOLE.md`、`ADR-0023-first-load-budget-contract.md`、`outputs/global-review/FIRST-LOAD-FEASIBILITY-20261221.md`、`outputs/global-review/TT-CHROME-EVIDENCE-20261228.md`、`scripts/check-first-load-budget.mjs` | 预算口径以 ADR-0023 三层契约为准（旧 180KB 退役）；TT 二期经真实 Chrome 实测否决直接启用 |
 | 备份 RPO/RTO / 主密钥 / 健康检查 / TLS | `docs/deployment.md`、`docs/runbooks/credential-vault-runbook.md`、`docs/runbooks/observability-bronze.md`、`outputs/global-review/REMEDIATION-20261220.md`（P0-2 / D-05 / D-04） |
 | SLI/SLO / 告警 / 备份新鲜度 / 失败通知 | `docs/runbooks/observability-bronze.md`、`dimlu-core/scripts/backup/check-backup-freshness.py`、`dimlu-core/scripts/backup/scheduled-backup.sh` |
 | “页面保存丢编辑” / “懒加载没生效” / “门禁假绿假红” | `outputs/global-review/frontend-review.md`、`backend-review.md`、`qa-review.md` |

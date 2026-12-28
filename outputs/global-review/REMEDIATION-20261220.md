@@ -230,7 +230,7 @@ schtasks /Query /TN "Dimlu Scheduled Backup" /V /FO LIST
 |---|---|---|
 | D-05 主密钥备份同域 | 工具已备、待用户执行 | 新增 `dimlu-core/scripts/backup/escrow-master-key.py`（拒绝仓库/备份域、收紧 ACL、只打印指纹、支持 `--check`），登记进 `docs/runbooks/credential-vault-runbook.md` §0.2；用户插离线介质执行封存+校验后，手工移除同域副本 `outputs/backup-log/master-key-backup.env`。 |
 | 前端 P2 批（一）F-05/06/09/10/12 | 已闭环 | 见上，提交 `8338732`；前端 2730 通过、tsc/build/门禁全绿 |
-| 前端 P2 批（二）F-07/08/11 | 已闭环（F-07 分期一） | 见上，提交 `b95fd44`：CSP 头实测生效、skip 清零、焦点接管；Trusted Types 分期二待真实 Chrome 兼容验证 |
+| 前端 P2 批（二）F-07/08/11 | 已闭环（F-07 分期一；分期二已实测裁决不启用） | 见上，提交 `b95fd44`：CSP 头实测生效、skip 清零、焦点接管；分期二 2026-12-28 真实 Chrome 实测 `/` 首屏因 Ajv `new Function` 动态编译在 `require-trusted-types-for 'script'` 下崩溃，证据 `outputs/global-review/TT-CHROME-EVIDENCE-20261228.md`，维持一期并记录边界 |
 | E 规则 scope / 假阴性夹具 | 已闭环 | 见第四轮；真库 P0 门禁 0/38、E 双基线 38/38 |
 | env 移除批 | 已闭环 | 见第六轮；P5-SPEC 契约 + ADR-0021 留痕，后端 315/315、E2E 19/19 |
 | 首屏达标 180KB | 已闭环（ADR-0023 方案 C） | F-02 回流已修（572.9→494KB，提交 `7ce94f7`）；主理人 2026-12-27 裁决方案 C：旧 180KB 退役，改三层契约 main ≤350KB + 入口静态图 ≤500KB + lazy 独立 ≤250KB，实测 342.2 / 494.1 / 46.6KB，`tests/first-load-budget.test.ts` 4/4，见 `ADR-0023-first-load-budget-contract.md` |

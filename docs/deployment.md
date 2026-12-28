@@ -404,7 +404,7 @@ python3 outputs/deploy-c2-smoke/deploy_c2_smoke.py platform   # #22–27、越�
 
 **D-04 安全头与 TLS 口径**：server 与所有带 `add_header` 的 location 同时挂 `Strict-Transport-Security $dimlu_hsts always`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`。`$dimlu_hsts` 由两段 `map` 依据 `$https` / `X-Forwarded-Proto: https` 条件生成：本地 HTTP 部署为空值（nginx 跳过该头，不误导浏览器记 HSTS），经 HTTPS 或反代 TLS 终止时下发 `max-age=31536000; includeSubDomains`。**本栈 nginx 仅监听 80，生产 TLS 终止须由前置 LB/反代承担并正确透传 `X-Forwarded-Proto`**；实测 HTTP 无 HSTS、带 `X-Forwarded-Proto: https` 有 HSTS，`/index.html` 与 `/nginx-health` 均符合。
 
-**分期二（未启用）**：`require-trusted-types-for 'script'` 暂不启用——源码中 `src/materials/rich-text-view.tsx:162` 有 `template.innerHTML`（inert 解析 + allowlist 重建，唯一 DOM sink），且 Monaco/PlateJS 第三方库在真实浏览器下的 Trusted Types 兼容性尚未实测。启用前需先为 inert 解析包装 TT policy，并在真实 Chrome 验证编辑器与 Worker 无回归。不得把"未启用"写成已闭合。
+**分期二（未启用，已真实 Chrome 实测否决直接启用）**：2026-12-28 用 Chrome（headless + puppeteer-core）对真实构建产物下发 `require-trusted-types-for 'script'; trusted-types dimlu-inert-html`，实测 `/` 首屏直接报 `This document requires 'TrustedScript' assignment` 与 `EvalError: Evaluating a string as JavaScript violates ...`，页面显示「应用启动失败」——根因是 **Ajv 通过 `new Function` 动态编译 JSON Schema**（`Error compiling schema, function code: const schema2 = ...`），并非 `src/materials/rich-text-view.tsx:162` 的 inert `template.innerHTML`（后者可包装命名 policy 解决）。要启用 TT 二期须先替换 Ajv codegen 为解释型校验器或重构全部动态 schema 编译链，并再验 Monaco/PlateJS 与 Worker；该代价超出当前增量，故**明确维持一期 CSP，不把「未启用」写成已闭合**。实测日志见 `outputs/global-review/TT-CHROME-EVIDENCE-20261228.md`。
 
 ## 15. CI 门禁矩阵（消假绿收尾，2026-12-28）
 

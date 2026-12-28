@@ -43,3 +43,28 @@
 - amis：schema 渲染器注册机制（物料/组件扩展）
 - Budibase：JSON 定义→SPA 运行时（与 Release/bundle 快照模式同构）
 - ToolJet：工作流节点画布（C3 设计参考）
+
+---
+
+## 六、2026-12-28 复核（C2–C9 落地后的现况，修正上文历史快照）
+
+> 上文为 2026-12-13 立项期差距分析（当时 C2–C9 尚未开工），**现已全部落地并真库验收**，不可再作为「缺口」引用。以本节 + `PROJECT_STATE.md` + `scripts/e2e/live-smoke.mjs` 33 条真库断言为准。
+
+| 能力 | 2026-12-28 现况 | 契约 / 证据 |
+|---|---|---|
+| C2 自建数据模型 | JSONB `data_rows` + 参数化 SQL + HTTP allowlist + 加密凭据双轨 | `P4-SPEC-DATA.md`、`ADR-0011`、真库 CRUD 断言 |
+| C3 逻辑编排 | Flowable 7.1.0 嵌入式 + TS→BPMN + Webhook + forEach + 图编辑器 + deadletter→failed 收敛 | `P4-SPEC-ORCHESTRATION.md`、`ADR-0016`、E2E A-2 段 |
+| C4 RBAC | 租户级三角色 + 应用级 membership + 草稿共编 + 发布放宽 editor + 16 权限点单点 | `P4-SPEC-RBAC.md`、`ADR-0017`、`check-rbac-single-point.py` |
+| C5 外部集成 | 连接管理面（admin only）+ AES-256-GCM 加密列 + 双钥轮换 + at-most-once 出站通知 | `P4-SPEC-INTEGRATION.md`、`ADR-0018`、E2E C5 段 |
+| C6 数据后台 | 服务端流式 CSV 导出 + `X-Dimlu-Export-Total` 完整性 + 查询面板 | `P4-SPEC-CONSOLE.md`、`ADR-0019`、E2E C6 段 |
+| C7 OpenAPI 含写 | 14 端点开放面 + `X-Api-Key` + 数据/连接/授权管理面 404 隐藏 + 读写分设限流 + 写审计 | `P4-SPEC-OPENAPI.md`、`ADR-0010`、E2E C7 10 条断言 |
+| C9 代码逃生舱 | 构建期 npm 包扩展 + descriptor + AST policy 四道闸门 + codeHash 内容寻址 | `P4-SPEC-EXTENSIBILITY.md`、`ADR-0012/0013/0014` |
+
+### 商业化剩余项（全部为部署/运维与浏览器兼容边界，非功能缺口）
+
+1. **用户侧调度注册（P0-2）**：`schtasks.exe` 受安全策略拦截，RPO≤5min 待用户本机注册并复验；生产放行 NO-GO 唯一硬阻断。
+2. **用户侧主密钥离线封存（D-05）**：工具 `escrow-master-key.py` 已备，需插离线介质执行并移除同域副本。
+3. **CSP Trusted Types 第二期（F-07）**：源码中唯一 DOM sink `template.innerHTML`（inert 解析）需包装 TT policy，并经真实 Chrome 验 Monaco/PlateJS；一期 CSP 头已实测生效。
+4. **TLS 终止**：nginx 条件 HSTS 已生效，证书由部署侧 ingress/反代提供，未内置 ACME。
+
+**当前验证基线**：后端 308/308、前端 2744/2744、工程门禁 P0 0/38 + E 38/38 + G 21/21、真库 E2E 33/33、当前 schema 恢复演练 PASS（`outputs/restore-drill-20261228/DR-DRILL-REPORT.md`）。

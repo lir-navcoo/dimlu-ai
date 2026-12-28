@@ -2,7 +2,7 @@
 
 - 更新日期：2026-12-28
 - 当前阶段：P2–P6 能力补齐 + 全局评审整改已完成主要代码项；生产放行 **NO-GO**（仅剩用户侧 P0-2 调度注册与 D-05 离线封存）。
-- 模式：系统模式 | 小组档（本轮：真库 E2E 覆盖面扩展到 C4/C5/C6/C7 + 隔离栈端口加固）
+- 模式：系统模式 | 小组档（本轮：商业化对齐收口 — 决策链/证据入库/恢复演练/TT 真实 Chrome 裁决）
 - 目标：打通「搭一页 → 存到后端 → 发布 → 打开 workbench 看到恰好那一版」，并对标低代码平台补齐业务能力
 
 ## 当前进展（2026-12-23）
@@ -15,19 +15,22 @@
 - **2026-12-27 D-04 部署可靠性与故障可观测批（未提交）**：`scheduled-backup.sh` 全失败分支统一 `notify_failure` + 可选 `DIMLU_BACKUP_ALERT_WEBHOOK` JSON 告警（投递失败不掩盖原失败）；新增 `check-backup-freshness.py`（.last-success + 最新产物 mtime，默认 600s=2×RPO，exit 0/1）；nginx 条件 HSTS（仅 HTTPS / X-Forwarded-Proto）+ nosniff + Referrer-Policy，实测 HTTP 无 HSTS、HTTPS 转发有 HSTS；新增 `docs/runbooks/observability-bronze.md` SLI/SLO 与值班动作。验证：后端 307/307、前端 214 文件 2743/2743、build EXIT=0、P0 0/38 + E 38/38 + G 21/21、nginx -t 通过。当前备份新鲜度实测 ALERT（上次成功距今约 7.8 天，符合 P0-2 调度未注册的预期，非脚本误报）。
 - **2026-12-27 方案 C 首屏预算契约重签 + D-05 离线封存工具**：主理人授权方案 C，新建 `ADR-0023-first-load-budget-contract.md`（旧 180KB 退役，三层契约 main ≤350KB + 入口静态图 ≤500KB + lazy 独立 ≤250KB），`check-first-load-budget.mjs` 与 `tests/first-load-budget.test.ts` 同步（4/4，真实 dist 342.2 / 494.1KB，`--strict` EXIT=0）；新增 `dimlu-core/scripts/backup/escrow-master-key.py` 并登记 `credential-vault-runbook.md` §0.2。两批（`9ed17ca`、`8479274`）已于 2026-12-28 推送 main。
 - **2026-12-28 CI 门禁矩阵补齐**：新增 `.github/workflows/ci.yml`（后端 Maven 全量、前端 `npm ci` + build/三层预算 + 全量单测、P0 工程门禁 38 + E/G 双基线自检 + RBAC 单点），补齐此前 CI 只跑真库 E2E 的假绿缺口；登记进 `docs/deployment.md` §15 与 `ROUTER.md`。提交 `1b3076b` 已推送。
-- **2026-12-28 真库 E2E 覆盖扩展（未提交）**：`scripts/e2e/live-smoke.mjs` 从 19 checks 扩到 **33 checks**，新增 C6 导出（`X-Dimlu-Export-Total` 与 CSV 行数一致 + 中文行值）、C4 membership、C7 含写开放 API（key 读/写、数据面/连接面/授权面 404 隐藏、Bearer+X-Api-Key 400、吊销 401）、C5 加密列（`credentialSource=encrypted` 且不回明文）；`scripts/e2e/run-e2e.sh` 动态探测 hook 端口 + 唯一网络名 + `E2E_PREFIX`，规避 Windows Hyper-V 保留端口与残留网络。隔离栈实测 **33/33、EXIT=0**；登记 `docs/deployment.md` §15。
+- **2026-12-28 真库 E2E 覆盖扩展（`0976f55`）**：`scripts/e2e/live-smoke.mjs` 从 19 checks 扩到 **33 checks**，新增 C6 导出（`X-Dimlu-Export-Total` 与 CSV 行数一致 + 中文行值）、C4 membership、C7 含写开放 API（key 读/写、数据面/连接面/授权面 404 隐藏、Bearer+X-Api-Key 400、吊销 401）、C5 加密列（`credentialSource=encrypted` 且不回明文）；`scripts/e2e/run-e2e.sh` 动态探测 hook 端口 + 唯一网络名 + `E2E_PREFIX`，规避 Windows Hyper-V 保留端口与残留网络。隔离栈实测 **33/33、EXIT=0**；登记 `docs/deployment.md` §15。
+- **2026-12-28 证据入库与决策链收口（`ed9844e`、`3e1f774`）**：`.gitignore` 排除 4G `outputs/` 与 60M `evidence/` 二进制，仅放行 61 份文本评审/QA 证据入库；补 `ADR-0007-spring-cloud-bom-lock.md`（闭合 BOM 2025.0.3/Boot 3.5.14/Tomcat 10.1.59 锚定与 ADR-0004 双预留作废），为 12 份 ADR 补「关联决策」/状态勘误，同步 `P1-SPEC.md`、`pom.xml`、`docs/architecture.md`、`ROUTER.md`；C5 O1–O4 正式登记进 `P4-SPEC-INTEGRATION.md` §16.6，其中 **O4 空 revisionId 500 已修**（`@NotNull + @Valid` + 服务层空值防御 → 400 `VALIDATION_FAILED`，`ReleaseListApiTest.emptyRevisionIdReturns400Not500`）。
+- **2026-12-28 当前 schema 恢复演练**：一次性 `postgres:16.16` 隔离栈执行 `schema.sql` → `pg_dump -Fc` → `dropdb` → `pg_restore --exit-on-error` → 回读，16 表、`data_connections.credential_cipher`、`ck_conn_cred_exclusive`、`flow_deployments.bpmn_hash`、加密连接行、JWT 种子用户全部无损恢复；证据 `outputs/restore-drill-20261228/DR-DRILL-REPORT.md`，闭合全局评审「恢复演练证据早于 C5/C6 schema」。
+- **2026-12-28 F-07 分期二真实 Chrome 裁决**：用真实 Chrome 对构建产物下发 `require-trusted-types-for 'script'` 实测 `/` 首屏崩溃（`This document requires 'TrustedScript' assignment` + `EvalError`，根因 **Ajv `new Function` 动态编译 schema**，非 `template.innerHTML`）；结论维持 CSP 一期、二期明确不启用并记录真实证据 `outputs/global-review/TT-CHROME-EVIDENCE-20261228.md` 与 `docs/deployment.md` §14，不写「已闭合」。
 
 ## 待决策（每条带推荐项）
 
 1. P0-2 备份调度注册 — `schtasks.exe` 受安全策略黑名单拦截（不可绕过），需用户本机管理员 CMD 执行（命令见 `REMEDIATION-20261220.md`），再用 `check-backup-freshness.py --json` 复验 RPO≤5min。
 2. D-05 主密钥同域副本 — 已备 `escrow-master-key.py`（拒绝仓库/备份域、收紧 ACL、只打印指纹），需用户插离线介质执行封存 + `--check` 后手工移除 `outputs/backup-log/master-key-backup.env`。
-3. F-07 分期二 Trusted Types — 需真实 Chrome 验 Monaco/PlateJS 兼容，可暂缓。
+3. F-07 分期二 Trusted Types — **已真实 Chrome 实测裁决：不启用**（Ajv `new Function` 动态编译在 TT 下直接阻断首屏；须换解释型校验器才可重开，见 `TT-CHROME-EVIDENCE-20261228.md`）。非待办，登记为已知边界。
 
 ## 下一步（≤3 条）
 
 1. 用户侧执行 P0-2 调度注册 → 复验备份新鲜度 OK 后评估转 GO。
 2. 用户侧执行 D-05 离线密钥封存 → 移除同域副本。
-3. 可选：F-07 分期二真实 Chrome 验证。
+3. 生产 TLS 终止由前置 LB/反代承担并透传 `X-Forwarded-Proto`（nginx 条件 HSTS 已就绪）。
 
 ## 已完成（路径）
 
