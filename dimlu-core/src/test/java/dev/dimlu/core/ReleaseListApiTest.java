@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -159,5 +160,16 @@ class ReleaseListApiTest {
 
         releasesMvc.perform(get("/api/v1/apps/{appId}/releases", appId).param("limit", "101"))
                 .andExpect(status().isBadRequest());
+    }
+
+    /** O4 修复：release 空 revisionId 返回 400，不得 NPE→500。 */
+    @Test
+    void emptyRevisionIdReturns400Not500() throws Exception {
+        UUID appId = createApp("rel-empty-rev");
+        releasesMvc.perform(post("/api/v1/apps/{appId}/releases", appId)
+                        .header("Idempotency-Key", "e2e-empty-rev-" + System.nanoTime())
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
     }
 }

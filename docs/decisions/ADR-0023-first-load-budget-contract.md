@@ -37,3 +37,7 @@
 
 - `tests/first-load-budget.test.ts` 4/4：假绿静态回流必报红、main 组独立超限必报红、动态 import 不误算、bootstrap mapDeps 计入。
 - `npm run build` 与 `npm run gate:first-load` 对真实 `dist` 通过（342.2 / 494.1KB）。
+
+## 关联决策
+
+- 取代全局评审 F-02 的旧 180KB 单一口径；与 `ADR-0019`（C6 控制台呈现层）和 `scripts/check-first-load-budget.mjs` 三层门禁联动；历史实测见 `outputs/global-review/FIRST-LOAD-FEASIBILITY-20261221.md`。

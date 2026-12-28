@@ -36,3 +36,8 @@ C3 实现按 `P4-SPEC-ORCHESTRATION §N-4` 在 bundle 顶层落内容字段 `flo
 ## 验收
 
 - `SignedBundleOpenApiContractTest` 2/2：无流程/含流程两种序列化与 OpenAPI `properties` / `required` 双向一致，`flowHashes` 参与 `bundle_key`，验签通过。
+
+## 关联决策
+
+- 上游：ADR-0005（bundle 签名）、ADR-0013（扩展声明内嵌 bundle）、ADR-0016（Flowable 流程声明随 bundle 冻结）。
+- 关联契约：`P4-SPEC-ORCHESTRATION.md`、`dimlu-core/db/schema.sql`、`docs/api/openapi.yaml` `SignedBundle`。

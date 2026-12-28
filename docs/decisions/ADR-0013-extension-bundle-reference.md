@@ -27,3 +27,9 @@ P1 已签发 `CompiledBundle` 九字段（bundleVersion/irFormat/ir/schemaHash/c
 | 声明与代码全内嵌 bundle JSON | 撑大签名载荷、体积失控、每次代码改动触发重签，与内容寻址的高效性冲突 |
 | CDN/远程 descriptor 运行时拉取 | 发布后内容可变，摧毁 bundle 不可变语义；离线不可用；引入供应链与 XSS 面 |
 | 完全不进 bundle（仅构建配置记录） | 扩展版本无法被签名锁定、可事后抵赖，破坏可审计性与「发布快照」完整性 |
+
+## 关联决策（2026-12-28 勘误补记，不修改原文）
+
+- 上游：ADR-0005（签名密钥 kid 与双密钥无损轮换）、ADR-0012（构建期可插拔 npm 包）、`ADR-0002` bundle 不可变语义。
+- 同批：ADR-0012 / ADR-0014；契约全文 = `docs/specs/P4-SPEC-EXTENSIBILITY.md`。
+- 下游：ADR-0022（bundle `flowHashes` 口径勘误，同为随签名锁定的内容字段）；`docs/api/openapi.yaml` `SignedBundle` schema。

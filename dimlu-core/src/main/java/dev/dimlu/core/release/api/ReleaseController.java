@@ -21,6 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 
 import dev.dimlu.core.common.api.ApiResponse;
 import dev.dimlu.core.common.api.PageQuery;
@@ -53,13 +55,13 @@ public class ReleaseController {
         this.authorizer = authorizer;
     }
 
-    public record CreateReleaseRequest(UUID revisionId) {}
+    public record CreateReleaseRequest(@NotNull UUID revisionId) {}
 
     @PostMapping
     public ResponseEntity<ApiResponse<Object>> create(
             @PathVariable UUID appId,
             @RequestHeader("Idempotency-Key") String key,
-            @RequestBody CreateReleaseRequest req) {
+            @Valid @RequestBody CreateReleaseRequest req) {
         authorizer.require(RoleAuthorizer.PermissionPoint.RELEASE_PUBLISH, appId);
         ReleaseService.CreateResult result = service.create(appId, key, req.revisionId());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(Map.of(

@@ -48,3 +48,7 @@ P2-SPEC-JWT §7.2 签发 Expand→Migrate→Contract 退役路径，Contract = P
 - 本批**不改 jwt 行为**——登录/刷新/登出、Bearer 强制、role claim、租户隔离逐字节不变；真库 E2E 19/19 即证据。
 - env 404 降级删除后，jwt 的 401/403 即诚实边界，对齐全项目「状态面谎言不可文档化治愈」纪律。
 - deployment.md §12.2 表格为 P2 历史实况，保留不删，以本 ADR 与其段落说明标注失效——符合决策留痕纪律。
+
+## 关联决策
+
+- 落地 ADR-0020 E-3；替代 `P2-SPEC-JWT.md` 的 env 双模式承诺；上游认证决策为 ADR-0008，下游 RBAC 仅跑 jwt 路径见 ADR-0017。

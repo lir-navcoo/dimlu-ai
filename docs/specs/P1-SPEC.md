@@ -25,7 +25,7 @@
 |---|---|---|
 | JDK | 21.0.13 | 本机已装，ADR-0003 |
 | Maven | 3.9.16 | 本机已装 |
-| Spring Cloud BOM | **开工首日锁定一个明确 GA 版本并写入 ADR-0007（待补）、回写本表**；本轮 ADR-0005 按主理人 2026-12-12 指令用于签名密钥治理，原引用因此改号，禁止用动态版本 | `docs/tech-stack.md §二` |
+| Spring Cloud BOM | `2025.0.3`（Northfields 线，Boot `3.5.14` / Tomcat `10.1.59`），已写入 `ADR-0007-spring-cloud-bom-lock.md`；禁止用动态版本 | `docs/tech-stack.md §二`、`ADR-0007` |
 | Spring Boot / MyBatis-Plus | 由 Spring Cloud BOM 统一管理；patch 版本在 `pom.xml` 写死 | ADR-0003 |
 | 数据库迁移工具 | **P1 不引入**：表结构未稳定，用 `db/schema.sql` 手动初始化、`db/drop.sql` 清理；稳定后再引入（§8.3） | 主理人拍板 2026-11-29 |
 | PostgreSQL | 16.x（需 `jsonb`、`pgcrypto`/`gen_random_uuid()`、WAL 归档） | ADR-0002 |
@@ -915,8 +915,7 @@ python3 scripts/gates/spec_check.py           # 证据命中率 ≥80%
 > 本节仅记录实现取舍与环境事实，**不修改上文任何契约字段**（端点、字段、错误码、幂等/乐观锁语义）。
 
 ### 1. 版本锚定落地
-- Spring Cloud BOM 本次开工锁定为 `2024.0.3`（与 Spring Boot 3.4.13 对齐，已验证 GA）。
-  按 §0.2 需由架构师补 `ADR-0005` 记录并回写 §0.2 表格；本注记先落地事实，ADR 待架构师出具。
+- Spring Cloud BOM 开工首日（2026-12-12）锁定为 `2024.0.3`（与 Spring Boot 3.4.13 对齐，已验证 GA），同日依赖治理轮次 `13a8847` 升级并锁定为 `2025.0.3` / Boot `3.5.14` / Tomcat `10.1.59`；权威决策与演进史见 `ADR-0007-spring-cloud-bom-lock.md`（原「待补 ADR-0005」引用已作废：0005 用于签名密钥治理）。
 - MyBatis-Plus 3.5.14 将 JSqlParser 拦截器拆到独立 artifact，故 `pom.xml` 额外引入
   `mybatis-plus-jsqlparser:3.5.14`（同版本，租户拦截器 `TenantLineInnerInterceptor` 所在）。
 

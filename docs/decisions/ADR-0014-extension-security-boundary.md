@@ -27,3 +27,9 @@
 | 扩展可直连数据/开放 API（受控开放） | 绕过 TenantContext/限流/审计；C4 RBAC 未做，无角色可裁；凭据与越权面扩大 |
 | 运行时沙箱 + 运行时校验兜内部调用 | 违反「跨信任域才校验」纪律，噪音掩盖真实缺陷；沙箱与渲染链集成难、B 无消费者 |
 | 仅靠 npm/许可证治理，不做编译期 policy | eval/网络/存储等危险调用无法被 npm 治理发现，XSS 面敞开 |
+
+## 关联决策（2026-12-28 勘误补记，不修改原文）
+
+- 上游：ADR-0012（构建期包形态）、ADR-0013（codeHash 内容寻址）、`packages/extension-sdk/src/policy/source.ts` AST policy。
+- 同批：ADR-0012 / ADR-0013；契约全文 = `docs/specs/P4-SPEC-EXTENSIBILITY.md` §安全边界（E-EXT-01..04）。
+- 下游：全局评审 F-03（AST policy 归一化与 CLI 递归扫描修复，`4a3b579`）。

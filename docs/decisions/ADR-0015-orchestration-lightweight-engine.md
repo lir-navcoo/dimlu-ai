@@ -60,3 +60,8 @@ P4 批次 4 要补齐 C3 逻辑编排（gap-synthesis §三：触发器+动作�
 | Spring Integration / Quartz | Quartz 引入新表与配置面，换来的触发能力（cron 表达式全量）远超 MVP 需要（intervalMinutes/dailyAt 二选一够用）；Spring Integration 是集成总线不是流程引擎，错配 |
 
 > **不可变**：已接受后不得修改本文件；改变主意请新建 ADR 并标注「取代」。
+
+## 关联决策（2026-12-28 勘误补记，不修改原文）
+
+- 被 **ADR-0016 取代**（初版草案未获主理人采纳，未进入已接受状态）；引擎形态与取舍论证由 `P4-SPEC-ORCHESTRATION.md` §2.1 及 ADR-0016 承接。
+- 上游：ADR-0002 §8/§9（Flowable 原始选型与独立版本化流程定义）；本文件曾提议部分取代该两节，随 ADR-0016 采纳而作废。

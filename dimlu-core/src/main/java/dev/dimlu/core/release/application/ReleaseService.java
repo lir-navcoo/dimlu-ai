@@ -98,6 +98,8 @@ public class ReleaseService {
                                String compilerVersion, String keyId) {}
 
     public CreateResult create(UUID appId, String idempotencyKey, UUID revisionId) {
+        // O4：空 revisionId 不得走到 revisionId.toString() 触发 NPE→500（返回 400）。
+        if (revisionId == null) throw BusinessException.badRequest(Map.of("revisionId", "required"));
         if (apps.findById(appId).isEmpty()) throw BusinessException.notFound();
 
         String requestHash = CanonicalJson.sha256(Map.of("revisionId", revisionId.toString()));

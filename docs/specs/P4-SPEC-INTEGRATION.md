@@ -481,3 +481,16 @@ ALTER TABLE data_connections ADD CONSTRAINT ck_conn_cred_exclusive
   - 归属：收敛是 C3 域增量（后台扫描 job + run state 回写路径 + 扫描频率/幂等/租户注入），不属于本批收口范围（本批 292/292 已闭，不宜尾改跨域引擎行为）；排期与批次归属由主理人定，建议挂 C3 收敛/后续平台批次。
   - 过渡期口径（本批交付态，如实文档化）：#29/#30 语义 = 「notifyWebhook 失败 run 停留 running + `ACT_RU_DEADLETTER_JOB.exception_msg_` 存在 = 失败事实记录（指名分类）」；AC-INT-08「失败明细进 ACT_HI 步骤 + lastError」按活规格澄清登记为实现期差距——deadletter `exception_msg_` 为过渡期指名载体，收敛落地后恢复契约原语义（state=failed + lastError 可见）。
   - 不受影响面：at-most-once（16.2 已实证零重试）与失败指名可观测性（exception_msg_）在过渡期与收敛后均成立。
+
+### 16.6 P2 观察登记（2026-12-28 补记，源自 `.workbuddy/HANDOFF.md:42`；全局评审 `architecture-review.md` F8）
+
+> 此前四条观察仅存于一次性交接文档，随 HANDOFF 覆盖即丢失。现正式登记为 advisory（不影响已锁定契约字段），逐条给触发条件、归属与证据锚点。
+
+| 编号 | 观察 / 事实 | 触发条件 | 归属与状态（2026-12-28） | 证据锚点 |
+|---|---|---|---|---|
+| O1 | `:param` 空格编码为 `+`（C2 N-5 继承） | 查询参数包含空格且下游按 `%20` 精确解析 | 开放（C2 契约域，待真实消费者触发）；不擅改 C2 已锁定契约 | `P4-SPEC-DATA.md` N-5、`HttpOutboundClient` 参数编码 |
+| O2 | A-1 爆炸半径：非法 `connectionId` 拒绝整个 `queries` 块，而非仅拒绝指名 query | 同一 `dimlu:connections.queries` 中混入 UUID 连接与非法引用 | 开放（C2×C5 契约放宽时一并评审，按 §16.5 A-1 触发条件联动） | `P4-SPEC-INTEGRATION.md` §16.4 A-1、§16.5 A-1 |
+| O3 | G03 基线债务：`translate.ts` 308 行 / `validate-flows.ts` 351 行（单文件复杂度） | 流程翻译/校验新增步骤或需扩展可维护性重构时 | 开放（C3 域技术债，非功能缺口）；按 G03 基线豁免留痕 | `packages/runtime/flow/translate.ts`、`packages/schema/validate-flows.ts` |
+| O4 | release 空 `revisionId` 触发 NPE→500（C3 存量） | `POST /api/v1/apps/{appId}/releases` body 缺 `revisionId` | **已闭环（2026-12-28）**：`@NotNull + @Valid` 与 `ReleaseService.create` 服务层空值防御，返回 400 `VALIDATION_FAILED` | `ReleaseController.java`、`ReleaseService.java`、`ReleaseListApiTest.emptyRevisionIdReturns400Not500` |
+
+- 关联：§16.4 A-2 已由 `ADR-0020` E-2 + A-2 收敛批（`57ec479`）闭环，真库断言见 `scripts/e2e/live-smoke.mjs`（`state=failed` + `lastError` + `at-most-once`）。

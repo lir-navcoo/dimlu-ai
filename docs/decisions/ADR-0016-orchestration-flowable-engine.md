@@ -53,3 +53,9 @@ P4 批次 4 补齐 C3 逻辑编排。架构师初版草案（ADR-0015）倾向�
 | Flowable 原生 UEL 表达式做条件 | 服务端任意表达式执行面（沙箱问题）；平台谓词走白名单 delegate |
 
 > **不可变**：已接受后不得修改本文件；改变主意请新建 ADR 并标注「取代」。
+
+## 关联决策（2026-12-28 勘误补记，不修改原文）
+
+- 取代 **ADR-0015**（自研轻量声明式引擎）；沿用 ADR-0002 §8/§9 的 Flowable 选型方向，修订流程定义入 bundle 的签名形态。
+- 上游：ADR-0002（语义权威留 TS）、ADR-0005（bundle 签名密钥）、ADR-0007（Flowable 7.1.0 版本锚定）、ADR-0009（Node 编译 sidecar 为无状态翻译门禁）。
+- 下游：ADR-0018（C5 出站通知 at-most-once）、ADR-0022（`bundle.flowHashes[flowId]` 契约勘误，`flow_deployments.bpmn_hash` 映射口径）；契约全文 = `docs/specs/P4-SPEC-ORCHESTRATION.md`。

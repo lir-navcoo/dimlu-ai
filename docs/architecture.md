@@ -1,5 +1,9 @@
 # 页面内核架构与决策
 
+> **现行架构指针（2026-12-28）**：本文件仅描述前端页面内核（编译内核/编辑层/React 适配）的历史分层，不是平台整体架构。
+> 平台权威契约入口见根目录 `ROUTER.md`；后端/状态权威见 `docs/specs/P1-SPEC.md`、`docs/decisions/ADR-0002-java-backend-architecture.md`；
+> 技术栈与版本锚定见 `docs/tech-stack.md`、`docs/decisions/ADR-0007-spring-cloud-bom-lock.md`；C2–C9 能力契约见 `docs/specs/P4-SPEC-*.md`。
+
 ## 实施顺序
 
 先做最小页面运行时，再以采购表单验证；列表和作用域插槽验证内核能够复用。表单内核建立在页面内核之上，字段模型与组件树分离；编辑器随后复用运行时及文档命令，实现属性编辑、画布选择与拖放编排。

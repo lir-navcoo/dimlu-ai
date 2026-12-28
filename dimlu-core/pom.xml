@@ -9,7 +9,7 @@
     选定日期 2026-11-29；依据 JDK 21.0.13 / Maven 3.9.16 本机已装。
     Spring Cloud BOM 锁定为 2025.0.3（Northfields 线，与 Spring Boot 3.5.x 对齐；
     依据 spring-cloud-release Wiki Supported-Versions 兼容矩阵），
-    待架构师补 ADR-0007 记录（见 P1-SPEC §0.2；ADR-0005 本轮用于签名密钥治理）。
+    版本锚定决策见 docs/decisions/ADR-0007-spring-cloud-bom-lock.md（见 P1-SPEC §0.2）。
   -->
   <parent>
     <groupId>org.springframework.boot</groupId>
